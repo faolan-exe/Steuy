@@ -79,6 +79,15 @@ Neu ist Zeile 27 „Bildung Rücklage Tierbewertung bei Land- und Forstwirten“
 
 Summen: Zeile 23 (Kz 159) Betriebseinnahmen, Zeile 76 (Kz 199) Betriebsausgaben, Gewinn aus Zeile 77 abzüglich 78.
 
+## Eigene Kategorien
+
+Umgesetzt am 2026-11-27.
+
+- Unter Einstellungen → Kategorien lassen sich eigene Kategorien anlegen, z. B. „Objektive“ für einen Fotografen.
+- Jede eigene Kategorie braucht ein **Vorbild** aus den mitgelieferten Kategorien („zählt in der EÜR wie“). EÜR-Zeile, DATEV-Konto und die Nachfrage zur Abschreibung richten sich nach dem Vorbild. So rät steuy keine Zeile des Vordrucks, und wenn sich die Zeilen mit einem neuen Vordruck verschieben, wandert die eigene Kategorie mit (Tabelle `kategorie`, Spalte `vorbild_id`).
+- Das Vorbild lässt sich nur ändern, solange nichts in der Kategorie gebucht ist. Sonst änderte sich die EÜR bereits gebuchter Jahre.
+- Gebuchte eigene Kategorien lassen sich nur ausblenden, ungebuchte auch löschen. Mitgelieferte Kategorien bleiben unverändert.
+
 ## Anschaffungen und Abschreibung (Version 1)
 
 Geklärt mit Philipp am 2026-10-21. Die Kleinunternehmerregelung betrifft nur die Umsatzsteuer, für Abschreibungen gelten die allgemeinen Regeln.

@@ -80,6 +80,11 @@ class Rechnung(db.Model):
             "finalisiert_am IS NULL OR (nummer IS NOT NULL AND pdf_sha256 IS NOT NULL)",
             name="rechnung_final_vollstaendig",
         ),
+        CheckConstraint(
+            "(skonto_bp = 0 AND skonto_tage IS NULL) "
+            "OR (skonto_bp BETWEEN 1 AND 9999 AND skonto_tage BETWEEN 1 AND 365)",
+            name="rechnung_skonto",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -115,6 +120,9 @@ class Rechnung(db.Model):
     zahlungsziel_tage: Mapped[int] = mapped_column(Integer, default=14)
     faellig_am: Mapped[date | None] = mapped_column(Date)
     qr_ueberweisung: Mapped[bool] = mapped_column(Boolean, server_default=true(), default=True)
+    # Vereinbartes Skonto: 200 = 2 % bei Zahlung innerhalb von skonto_tage ab Rechnungsdatum
+    skonto_bp: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
+    skonto_tage: Mapped[int | None] = mapped_column(Integer)
     summe_cent: Mapped[int] = mapped_column(BigInteger, default=0)
 
     absender: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
@@ -144,6 +152,10 @@ class Rechnung(db.Model):
         back_populates="rechnung", order_by="Zahlung.id", lazy="selectin"
     )
 
+    skonti: Mapped[list["Skonto"]] = relationship(  # noqa: F821
+        back_populates="rechnung", order_by="Skonto.id", lazy="selectin"
+    )
+
     versand: Mapped[list["Versand"]] = relationship(  # noqa: F821
         order_by="Versand.gesendet_am.desc()", viewonly=True
     )
@@ -165,10 +177,34 @@ class Rechnung(db.Model):
         return sum(z.betrag_cent for z in self.zahlungen)
 
     @property
+    def skonto_abgezogen_cent(self) -> int:
+        """Beim Zahlungseingang abgezogenes Skonto (kein Geld, mindert nur den offenen Rest)."""
+        return sum(s.betrag_cent for s in self.skonti)
+
+    @property
     def offen_cent(self) -> int:
         if not self.ist_rechnung or self.ist_entwurf or self.status == "storniert":
             return 0
-        return self.summe_cent - self.bezahlt_cent
+        return self.summe_cent - self.bezahlt_cent - self.skonto_abgezogen_cent
+
+    @property
+    def hat_skonto(self) -> bool:
+        return bool(self.skonto_bp and self.skonto_tage)
+
+    @property
+    def skonto_cent(self) -> int:
+        """Vereinbartes Skonto in Euro und Cent (0 ohne Skonto)."""
+        from app.domain.skonto import skontobetrag
+
+        return skontobetrag(self.summe_cent, self.skonto_bp) if self.hat_skonto else 0
+
+    @property
+    def skonto_bis(self) -> date | None:
+        from app.domain.skonto import skontofrist
+
+        if not self.hat_skonto or not self.rechnungsdatum:
+            return None
+        return skontofrist(self.rechnungsdatum, self.skonto_tage)
 
     @property
     def ueberfaellig(self) -> bool:

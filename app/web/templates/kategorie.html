@@ -1,0 +1,31 @@
+{% extends "basis.html" %}
+{% from "formular.html" import feld %}
+{% from "einstellungen_reiter.html" import reiter with context %}
+{% block titel %}{{ k.name }} – Kategorien – steuy{% endblock %}
+{% block inhalt_klasse %}schmal{% endblock %}
+{% block inhalt %}
+<div class="seitenkopf">
+  <h1><a class="zurueck" href="{{ url_for('einstellungen.kategorien') }}" aria-label="Zurück zu den Kategorien">‹</a> {{ k.name }}</h1>
+</div>
+{{ reiter("einstellungen.kategorien") }}
+<form method="post" novalidate data-ungespeichert>
+  {{ formular.csrf_token }}
+  <section class="karte">
+    <div class="karte-inhalt">
+      <div class="feldraster">
+        {{ feld(formular.name) }}
+        {{ feld(formular.vorbild_id, hinweis="Lässt sich nur ändern, solange noch nichts in dieser Kategorie gebucht ist." if gebucht else "Bestimmt die Zeile in der Anlage EÜR und das Konto im DATEV-Export.") }}
+        {{ feld(formular.beschreibung, klasse="ganz") }}
+      </div>
+      <p class="hinweis">{% if gebucht %}{{ gebucht }} {{ "Buchung nutzt" if gebucht == 1 else "Buchungen nutzen" }} diese Kategorie.{% else %}Noch nichts gebucht.{% endif %}</p>
+    </div>
+    <div class="formular-fuss"><button class="knopf knopf-primaer" type="submit">Speichern</button></div>
+  </section>
+</form>
+{% if not gebucht %}
+<form method="post" action="{{ url_for('einstellungen.kategorie_loeschen', kategorie_id=k.id) }}" class="abstand-oben" data-bestaetigen="Kategorie „{{ k.name }}“ löschen?" data-bestaetigen-knopf="Löschen">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="knopf knopf-text gefahr" type="submit">Kategorie löschen</button>
+</form>
+{% endif %}
+{% endblock %}

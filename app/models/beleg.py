@@ -24,7 +24,12 @@ class Kategorie(db.Model):
     """Kategorie für Einnahmen und Ausgaben. Zuordnung zur Anlage EÜR folgt je Steuerjahr."""
 
     __tablename__ = "kategorie"
-    __table_args__ = (CheckConstraint("art IN ('einnahme', 'ausgabe')", name="kategorie_art"),)
+    __table_args__ = (
+        CheckConstraint("art IN ('einnahme', 'ausgabe')", name="kategorie_art"),
+        CheckConstraint(
+            "vorbild_id IS NULL OR vorbild_id <> id", name="kategorie_vorbild_nicht_selbst"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(80), unique=True)
@@ -32,6 +37,20 @@ class Kategorie(db.Model):
     beschreibung: Mapped[str | None] = mapped_column(Text)
     sortierung: Mapped[int] = mapped_column(Integer, default=0)
     aktiv: Mapped[bool] = mapped_column(Boolean, server_default="true", default=True)
+    # Eigene Kategorie: zählt in der Anlage EÜR und im DATEV-Export wie ihr Vorbild
+    vorbild_id: Mapped[int | None] = mapped_column(ForeignKey("kategorie.id", ondelete="RESTRICT"))
+
+    vorbild: Mapped["Kategorie | None"] = relationship(remote_side=[id])
+
+    @property
+    def ist_eigene(self) -> bool:
+        return self.vorbild_id is not None
+
+    @property
+    def grundkategorie(self) -> "Kategorie":
+        """Die mitgelieferte Kategorie, nach der sich EÜR-Zeile, DATEV-Konto und die
+        Nachfrage zur Abschreibung richten."""
+        return self.vorbild or self
 
 
 class Beleg(db.Model):

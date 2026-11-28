@@ -33,7 +33,7 @@ def ueber_gwg_grenze(buchung: Buchung) -> bool:
     """Für die Nachfrage nach dem Festschreiben: „Geringwertige Anschaffung“ über der Grenze."""
     if buchung.art != "ausgabe" or not buchung.kategorie or buchung.storno_von_id:
         return False
-    if buchung.kategorie.name != GWG_KATEGORIE:
+    if buchung.kategorie.grundkategorie.name != GWG_KATEGORIE:
         return False
     grenze = gwg_grenze_netto(buchung.belegdatum.year)
     return buchung.betrag_cent > gwg_grenze_brutto(grenze, REGELSTEUERSATZ)

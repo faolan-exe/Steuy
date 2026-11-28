@@ -56,6 +56,7 @@ from app.services.mail import MailFehler
 from app.services.mail import eingerichtet as mail_eingerichtet
 from app.services.pdf import rendere_mahnung
 from app.services.rechnungen import (
+    KOPIERBAR,
     AktionNichtMoeglich,
     NichtBearbeitbar,
     NichtFinalisierbar,
@@ -65,6 +66,7 @@ from app.services.rechnungen import (
     ergaenze_reverse_charge,
     finalisiere,
     finalisierungsfehler,
+    kopiere_beleg,
     lieferschein_aus_rechnung,
     lieferscheine_zu,
     loesche_entwurf,
@@ -81,7 +83,14 @@ from app.services.rechnungen import (
 )
 from app.services.rechte import darf
 from app.services.versand import dateiname, sende_beleg, vorschlag
-from app.services.zahlungen import erfasse_zahlung, ist_storniert, storniere_zahlung
+from app.services.zahlungen import (
+    buche_skonto,
+    erfasse_zahlung,
+    ist_storniert,
+    skonto_moeglich,
+    skonto_zur_zahlung,
+    storniere_zahlung,
+)
 from app.web.formulare import SendenFormular, ZahlungFormular
 from app.web.rechnungseditor import (
     Ansicht,
@@ -220,6 +229,9 @@ def _detailseite(rechnung: Rechnung, formular: ZahlungFormular, status: int = 20
         mahnstufe_ab=naechste_faellig_ab(rechnung) if rechnung.offen_cent > 0 else None,
         heute=date.today(),
         portal=_portal(rechnung),
+        skonto_rest=skonto_moeglich(rechnung),
+        skonto_zur_zahlung=skonto_zur_zahlung,
+        kopierbar=rechnung.belegart in KOPIERBAR,
     ), status
 
 
@@ -277,15 +289,52 @@ def zahlung_erfassen(rechnung_id: int):
                 nutzer_id=current_user.id,
                 referenz=formular.referenz.data,
                 nachweis=_datei(formular.nachweis.data),
+                skonto=formular.skonto.data,
             )
         except ZahlungUngueltig as fehler:
             db.session.rollback()
             ziel = formular.nachweis if "Nachweis" in str(fehler) else formular.betrag
             ziel.errors = [*ziel.errors, str(fehler)]
         else:
-            flash("Zahlung erfasst.")
+            if rechnung.skonto_abgezogen_cent and formular.skonto.data:
+                flash(
+                    f"Zahlung erfasst, {cent_zu_euro(rechnung.skonto_abgezogen_cent)} als Skonto "
+                    "ausgebucht."
+                )
+            else:
+                flash("Zahlung erfasst.")
             return redirect(url_for("rechnungen.detail", rechnung_id=rechnung.id))
     return _detailseite(rechnung, formular, 422)
+
+
+@bp.post("/<int:rechnung_id>/skonto")
+@braucht_recht(Recht.ZAHLUNGEN)
+def skonto(rechnung_id: int):
+    rechnung = _rechnung(rechnung_id)
+    try:
+        s = buche_skonto(rechnung, current_user.id)
+    except ZahlungUngueltig as fehler:
+        db.session.rollback()
+        flash(str(fehler))
+    else:
+        flash(f"{cent_zu_euro(s.betrag_cent)} als Skonto ausgebucht. Die Rechnung ist bezahlt.")
+    return redirect(url_for("rechnungen.detail", rechnung_id=rechnung_id) + "#zahlungen")
+
+
+@bp.post("/<int:rechnung_id>/kopieren")
+@braucht_recht(Recht.ENTWUERFE)
+def kopieren(rechnung_id: int):
+    quelle = _rechnung(rechnung_id)
+    try:
+        kopie = kopiere_beleg(quelle, current_user.id)
+    except AktionNichtMoeglich as fehler:
+        flash(str(fehler))
+        return redirect(url_for("rechnungen.detail", rechnung_id=rechnung_id))
+    flash(
+        f"Neuer Entwurf als Kopie von {quelle.belegname} {quelle.anzeige_nummer}. Datum und "
+        "Leistungsdatum stehen auf heute, bitte prüfen."
+    )
+    return redirect(url_for("rechnungen.bearbeiten", rechnung_id=kopie.id))
 
 
 def _datei(datei) -> tuple[str, bytes] | None:

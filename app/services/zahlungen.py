@@ -13,15 +13,17 @@ from app.domain.zahlung import (
     status_nach_zahlungen,
 )
 from app.extensions import db
-from app.models import Buchung, BuchungGebuehr, Rechnung, Zahlung
+from app.models import Buchung, BuchungGebuehr, Rechnung, Skonto, Zahlung
 from app.services import ablage
 from app.services.protokoll import protokolliere
 
 
 def _aktualisiere_status(rechnung: Rechnung) -> None:
     db.session.flush()
-    db.session.refresh(rechnung, ["zahlungen"])
-    rechnung.status = status_nach_zahlungen(rechnung.summe_cent, rechnung.bezahlt_cent)
+    db.session.refresh(rechnung, ["zahlungen", "skonti"])
+    rechnung.status = status_nach_zahlungen(
+        rechnung.summe_cent, rechnung.bezahlt_cent + rechnung.skonto_abgezogen_cent
+    )
 
 
 NACHWEIS_TYPEN = {"application/pdf", "image/png", "image/jpeg"}
@@ -51,7 +53,9 @@ def erfasse_zahlung(
     nutzer_id: int,
     referenz: str | None = None,
     nachweis: tuple[str, bytes] | None = None,
+    skonto: bool = False,
 ) -> Zahlung:
+    """Mit `skonto` wird ein verbleibender Rest als Skonto ausgebucht (siehe buche_skonto)."""
     from app.services.rechnungen import sperre
 
     sperre(rechnung)  # Doppelklick: die zweite Zahlung sieht den neuen offenen Rest
@@ -95,8 +99,121 @@ def erfasse_zahlung(
             "zahlungsart": zahlungsart,
         },
     )
+    if skonto and rechnung.offen_cent > 0:
+        _buche_skonto(rechnung, zahlung, nutzer_id)
     db.session.commit()
     return zahlung
+
+
+# Ohne vereinbartes Skonto bietet steuy das Ausbuchen nur für kleine Reste an, wie sie entstehen,
+# wenn ein Kunde von sich aus Skonto abzieht. Größere Reste sind eher eine Teilzahlung.
+SKONTO_OHNE_VEREINBARUNG_BP = 500
+
+
+def skonto_moeglich(rechnung: Rechnung) -> int:
+    """Wie viel steuy jetzt zum Ausbuchen als Skonto anbietet (0 = nichts): der offene Rest,
+    wenn schon Geld eingegangen ist und der Rest nicht über dem vereinbarten Skonto liegt
+    (ohne Vereinbarung: höchstens 5 % der Rechnung)."""
+    if not rechnung.ist_rechnung or rechnung.status != "teilbezahlt" or rechnung.offen_cent <= 0:
+        return 0
+    if _letzte_zahlung(rechnung) is None:
+        return 0
+    from app.domain.skonto import skontobetrag
+
+    grenze = (
+        rechnung.skonto_cent
+        if rechnung.hat_skonto
+        else skontobetrag(rechnung.summe_cent, SKONTO_OHNE_VEREINBARUNG_BP)
+    )
+    return rechnung.offen_cent if rechnung.offen_cent <= grenze else 0
+
+
+def _letzte_zahlung(rechnung: Rechnung) -> Zahlung | None:
+    """Die jüngste Zahlung, die noch gilt und noch kein Skonto hat."""
+    rueckgaengig = {z.storno_von_id for z in rechnung.zahlungen if z.storno_von_id}
+    mit_skonto = {
+        s.zahlung_id
+        for s in rechnung.skonti
+        if s.storno_von_id is None and not any(x.storno_von_id == s.id for x in rechnung.skonti)
+    }
+    gueltig = [
+        z
+        for z in rechnung.zahlungen
+        if z.storno_von_id is None and z.id not in rueckgaengig and z.id not in mit_skonto
+    ]
+    return max(gueltig, key=lambda z: (z.datum, z.id), default=None)
+
+
+def buche_skonto(rechnung: Rechnung, nutzer_id: int) -> Skonto:
+    """Den Rest einer gekürzt bezahlten Rechnung als Skonto ausbuchen. Das Skonto hängt an der
+    jüngsten Zahlung und wird mit ihr rückgängig gemacht."""
+    from app.services.rechnungen import sperre
+
+    sperre(rechnung)
+    if rechnung.offen_cent <= 0:
+        raise ZahlungUngueltig("Diese Rechnung hat keinen offenen Rest mehr.")
+    zahlung = _letzte_zahlung(rechnung)
+    if zahlung is None or rechnung.status != "teilbezahlt":
+        raise ZahlungUngueltig(
+            "Skonto lässt sich erst ausbuchen, wenn die gekürzte Zahlung erfasst ist."
+        )
+    skonto = _buche_skonto(rechnung, zahlung, nutzer_id)
+    db.session.commit()
+    return skonto
+
+
+def _buche_skonto(rechnung: Rechnung, zahlung: Zahlung, nutzer_id: int) -> Skonto:
+    from app.domain.geld import cent_zu_euro
+    from app.domain.skonto import skontobetrag
+
+    rest = rechnung.offen_cent
+    if not rechnung.hat_skonto and rest > skontobetrag(
+        rechnung.summe_cent, SKONTO_OHNE_VEREINBARUNG_BP
+    ):
+        raise ZahlungUngueltig(
+            f"Offen bleiben {cent_zu_euro(rest)}. Ohne vereinbartes Skonto bucht steuy "
+            "höchstens 5 % der Rechnung als Skonto aus. Ist es eine Teilzahlung, bitte ohne "
+            "Haken bei Skonto erfassen."
+        )
+    if rechnung.hat_skonto and rest > rechnung.skonto_cent:
+        raise ZahlungUngueltig(
+            f"Offen bleiben {cent_zu_euro(rest)}, vereinbart sind aber nur "
+            f"{cent_zu_euro(rechnung.skonto_cent)} Skonto. Bitte den Betrag prüfen. Der Rest "
+            "bleibt sonst offen."
+        )
+    skonto = Skonto(
+        rechnung_id=rechnung.id,
+        zahlung_id=zahlung.id,
+        datum=zahlung.datum,
+        betrag_cent=rest,
+        erfasst_von=nutzer_id,
+    )
+    db.session.add(skonto)
+    _aktualisiere_status(rechnung)
+    protokolliere(
+        "skonto_gebucht",
+        nutzer_id=nutzer_id,
+        objekt_typ="rechnung",
+        objekt_id=rechnung.id,
+        details={
+            "zahlung_id": zahlung.id,
+            "betrag_cent": rest,
+            "nach_frist": bool(rechnung.skonto_bis and zahlung.datum > rechnung.skonto_bis),
+        },
+    )
+    return skonto
+
+
+def skonto_zur_zahlung(zahlung: Zahlung) -> Skonto | None:
+    """Das noch gültige Skonto, das an dieser Zahlung hängt."""
+    for s in zahlung.rechnung.skonti if zahlung.rechnung else []:
+        if (
+            s.zahlung_id == zahlung.id
+            and s.storno_von_id is None
+            and not any(x.storno_von_id == s.id for x in zahlung.rechnung.skonti)
+        ):
+            return s
+    return None
 
 
 def storniere_zahlung(zahlung: Zahlung, nutzer_id: int) -> Zahlung:
@@ -137,6 +254,18 @@ def storniere_zahlung(zahlung: Zahlung, nutzer_id: int) -> Zahlung:
         erfasst_von=nutzer_id,
     )
     db.session.add(storno)
+    skonto = skonto_zur_zahlung(zahlung) if zahlung.rechnung_id else None
+    if skonto is not None:
+        db.session.add(
+            Skonto(
+                rechnung_id=skonto.rechnung_id,
+                zahlung_id=zahlung.id,
+                datum=skonto.datum,
+                betrag_cent=-skonto.betrag_cent,
+                storno_von_id=skonto.id,
+                erfasst_von=nutzer_id,
+            )
+        )
     _aktualisiere_status(zahlung.rechnung)
     protokolliere(
         "zahlung_storniert",

@@ -417,7 +417,8 @@ def _datev_posten(zahlung: Zahlung) -> DatevPosten:
         art=b.art,
         datum=zahlung.datum,
         betrag_cent=zahlung.betrag_cent,
-        kategorie=b.kategorie.name if b.kategorie else None,
+        # Eigene Kategorien bekommen das Konto ihres Vorbilds
+        kategorie=b.kategorie.grundkategorie.name if b.kategorie else None,
         zahlungsart=zahlung.zahlungsart,
         belegfeld=b.belegnummer or f"B{b.id}",
         text=b.partner or b.beschreibung or (b.kategorie.name if b.kategorie else "Buchung"),

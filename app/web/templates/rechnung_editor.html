@@ -101,6 +101,11 @@
       <div class="feldraster">
         {{ textfeld("hinweis_steuerbefreiung", "Hinweistext für Umsatzsteuerbefreiung", r.hinweis_steuerbefreiung, klasse="ganz") }}
         {{ eingabe("zahlungsziel_tage", "Zahlungsziel der späteren Rechnung (Tage)" if r.belegart == "angebot" else "Zahlungsziel in Tagen", r.zahlungsziel_tage, typ="number", attrs='min="0" max="365"') }}
+        {% if r.belegart in ("rechnung", "angebot") %}
+        {{ eingabe("skonto_prozent", "Skonto in % (optional)", request.form.get("skonto_prozent") if request.method == "POST" else (r.skonto_bp | prozent if r.skonto_bp else ""), attrs='inputmode="decimal"') }}
+        {{ eingabe("skonto_tage", "Skonto bei Zahlung innerhalb von … Tagen", request.form.get("skonto_tage") if request.method == "POST" else r.skonto_tage, typ="number", attrs='min="1" max="365"') }}
+        <p class="hinweis ganz">Mit Skonto steht auf der Rechnung, bis wann der Kunde wie viel abziehen darf. Zahlt er gekürzt, bucht steuy den Rest beim Zahlungseingang als Skonto aus.</p>
+        {% endif %}
         {% if r.belegart == "angebot" %}<p class="hinweis ganz">Gültigkeit des Angebots: {{ gewerbe.angebot_gueltig_tage }} Tage ab Angebotsdatum (Einstellungen → Rechnungen).</p>{% endif %}
         {{ textfeld("nachbemerkung", "Nachbemerkung", r.nachbemerkung, klasse="ganz") }}
       </div>
