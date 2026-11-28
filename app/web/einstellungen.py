@@ -78,6 +78,7 @@ from app.services.zwei_faktor import deaktiviere
 from app.version import VERSION
 from app.web.formulare import (
     FirmendatenFormular,
+    KategorieFormular,
     MailEinstellungenFormular,
     NutzerAnlegenFormular,
     NutzerBearbeitenFormular,
@@ -557,3 +558,169 @@ def zwei_faktor_zuruecksetzen(nutzer_id: int):
     deaktiviere(person, current_user.id)
     flash(f"Zwei-Faktor-Anmeldung von {person.name} zurückgesetzt. Bitte neu einrichten lassen.")
     return redirect(url_for("einstellungen.nutzer_bearbeiten", nutzer_id=nutzer_id))
+
+
+# ---------- Kategorien ----------
+
+
+def _kategorie_formular(kategorie=None) -> KategorieFormular:
+    from app.services.kategorien import mitgelieferte
+
+    formular = KategorieFormular(obj=kategorie)
+    zeilen = euer_zeilen_heute()
+    arten = {"ausgabe": "Ausgabe", "einnahme": "Einnahme"}
+    formular.vorbild_id.choices = [("", "– bitte wählen –")] + [
+        (
+            str(k.id),
+            f"{arten[k.art]}: {k.name}"
+            + (f" (EÜR Zeile {zeilen[k.id]})" if k.id in zeilen else ""),
+        )
+        for k in mitgelieferte()
+        if kategorie is None or k.art == kategorie.art
+    ]
+    if kategorie is not None and request.method == "GET":
+        formular.vorbild_id.data = str(kategorie.vorbild_id)
+    return formular
+
+
+def euer_zeile_text(zeilen: dict, kategorie) -> str:
+    nummer = zeilen.get(kategorie.grundkategorie.id)
+    return f"Zeile {nummer}" if nummer else "keine Zeile"
+
+
+@bp.route("/kategorien", methods=["GET", "POST"])
+@braucht_recht(Recht.EINSTELLUNGEN)
+def kategorien():
+    from app.services.kategorien import KategorieUngueltig, eigene, lege_an, mitgelieferte
+
+    formular = _kategorie_formular()
+    status = 200
+    if formular.validate_on_submit():
+        try:
+            k = lege_an(
+                formular.name.data,
+                int(formular.vorbild_id.data) if formular.vorbild_id.data else None,
+                formular.beschreibung.data,
+                current_user.id,
+            )
+        except KategorieUngueltig as fehler:
+            db.session.rollback()
+            getattr(formular, fehler.feld).errors.append(str(fehler))
+            status = 422
+        else:
+            flash(f"Kategorie „{k.name}“ angelegt. Sie steht jetzt beim Buchen zur Auswahl.")
+            return redirect(url_for("einstellungen.kategorien"))
+    elif request.method == "POST":
+        status = 422
+    zeilen = euer_zeilen_heute()
+    return render_template(
+        "kategorien.html",
+        formular=formular,
+        eigene=eigene(),
+        mitgelieferte=mitgelieferte(),
+        zeile=lambda k: euer_zeile_text(zeilen, k),
+        vordruck=euer_vordruck_heute(),
+    ), status
+
+
+@bp.route("/kategorien/<int:kategorie_id>", methods=["GET", "POST"])
+@braucht_recht(Recht.EINSTELLUNGEN)
+def kategorie_bearbeiten(kategorie_id: int):
+    from app.models import Kategorie
+    from app.services.kategorien import KategorieUngueltig, aendere, anzahl_buchungen
+
+    kategorie = db.session.get(Kategorie, kategorie_id) or abort(404)
+    if not kategorie.ist_eigene:
+        abort(404)
+    formular = _kategorie_formular(kategorie)
+    status = 200
+    if formular.validate_on_submit():
+        try:
+            geaendert = aendere(
+                kategorie,
+                formular.name.data,
+                int(formular.vorbild_id.data) if formular.vorbild_id.data else None,
+                formular.beschreibung.data,
+                current_user.id,
+            )
+        except KategorieUngueltig as fehler:
+            db.session.rollback()
+            getattr(formular, fehler.feld).errors.append(str(fehler))
+            status = 422
+        else:
+            flash("Gespeichert." if geaendert else "Keine Änderungen.")
+            return redirect(url_for("einstellungen.kategorien"))
+    elif request.method == "POST":
+        status = 422
+    return render_template(
+        "kategorie.html",
+        formular=formular,
+        k=kategorie,
+        gebucht=anzahl_buchungen(kategorie),
+    ), status
+
+
+@bp.post("/kategorien/<int:kategorie_id>/aktiv")
+@braucht_recht(Recht.EINSTELLUNGEN)
+def kategorie_aktiv(kategorie_id: int):
+    from app.models import Kategorie
+    from app.services.kategorien import KategorieUngueltig, setze_aktiv
+
+    kategorie = db.session.get(Kategorie, kategorie_id) or abort(404)
+    aktiv = request.form.get("aktiv") == "y"
+    try:
+        setze_aktiv(kategorie, aktiv, current_user.id)
+    except KategorieUngueltig as fehler:
+        flash(str(fehler))
+    else:
+        flash(
+            f"„{kategorie.name}“ steht wieder zur Auswahl."
+            if aktiv
+            else f"„{kategorie.name}“ ist ausgeblendet. Gebuchtes behält die Kategorie."
+        )
+    return redirect(url_for("einstellungen.kategorien"))
+
+
+@bp.post("/kategorien/<int:kategorie_id>/loeschen")
+@braucht_recht(Recht.EINSTELLUNGEN)
+def kategorie_loeschen(kategorie_id: int):
+    from app.models import Kategorie
+    from app.services.kategorien import KategorieUngueltig, loesche
+
+    kategorie = db.session.get(Kategorie, kategorie_id) or abort(404)
+    name = kategorie.name
+    try:
+        loesche(kategorie, current_user.id)
+    except KategorieUngueltig as fehler:
+        db.session.rollback()
+        flash(str(fehler))
+    else:
+        flash(f"Kategorie „{name}“ gelöscht.")
+    return redirect(url_for("einstellungen.kategorien"))
+
+
+def euer_vordruck_heute() -> int | None:
+    from datetime import date
+
+    from app.services.euer import vordruck_jahr
+
+    return vordruck_jahr(date.today().year)
+
+
+def euer_zeilen_heute() -> dict[int, int]:
+    """Kategorie → Zeile der Anlage EÜR im Vordruck des laufenden Jahres."""
+    from sqlalchemy import select
+
+    from app.models import EuerZuordnung
+
+    jahr = euer_vordruck_heute()
+    if jahr is None:
+        return {}
+    return {
+        z.kategorie_id: z.zeile
+        for z in db.session.execute(
+            select(EuerZuordnung).where(
+                EuerZuordnung.steuerjahr == jahr, EuerZuordnung.kategorie_id.is_not(None)
+            )
+        ).scalars()
+    }

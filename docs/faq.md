@@ -46,7 +46,8 @@ Ja, in der [Live-Demo](https://steuy.philsit.de). Sie läuft ohne Anmeldung mit 
 
 - Angebote, Rechnungen, Lieferscheine und Rechnungskorrekturen mit PDF/A und E-Mail-Versand, auf Wunsch mit QR-Code für die Überweisung
 - Eigenes Drucklayout mit Logo, Farben und fünf Vorlagen
-- Zahlungseingänge, Teilzahlungen, Mahnwesen mit Erinnerung und Mahnstufen
+- Zahlungseingänge, Teilzahlungen, Skonto, Mahnwesen mit Erinnerung und Mahnstufen
+- Rechnungen und Angebote kopieren, eigene Kategorien für Einnahmen und Ausgaben
 - Belege hochladen oder per Scanner einlesen, mit Texterkennung und Vorschlägen
 - EÜR-Auswertung nach Zuflussprinzip, Dashboard mit Jahresziel
 - Anlagegüter mit Abschreibung

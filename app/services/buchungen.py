@@ -32,7 +32,7 @@ class Buchungsdaten:
 
 
 def kategorien(art: str | None = None) -> list[Kategorie]:
-    abfrage = select(Kategorie).where(Kategorie.aktiv).order_by(Kategorie.sortierung)
+    abfrage = select(Kategorie).where(Kategorie.aktiv).order_by(Kategorie.sortierung, Kategorie.id)
     if art:
         abfrage = abfrage.where(Kategorie.art == art)
     return list(db.session.execute(abfrage).scalars())

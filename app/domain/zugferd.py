@@ -127,6 +127,8 @@ class ERechnung:
     kaeuferreferenz: str | None = None  # Leitweg-ID oder Bestellnummer, macht daraus XRechnung
     verwendungszweck: str | None = None
     notiz: str | None = None
+    skonto_bp: int = 0
+    skonto_tage: int | None = None
     fehler: list[str] = field(default_factory=list)
 
     @property
@@ -314,6 +316,11 @@ def baue_xml(r: ERechnung) -> bytes:
 
     if r.faellig_am:
         bedingung = PaymentTerms()
+        if r.skonto_bp and r.skonto_tage:
+            from app.domain.skonto import xrechnung_zeile
+
+            # BT-20 im Format der XRechnung, auch ZUGFeRD-Leser verstehen es
+            bedingung.description = xrechnung_zeile(r.skonto_tage, r.skonto_bp)
         bedingung.due = r.faellig_am
         abrechnung.terms.add(bedingung)
 

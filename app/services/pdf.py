@@ -91,6 +91,13 @@ def rendere_rechnung(rechnung: Rechnung, entwurf: bool) -> bytes:
             "pdf/lieferschein.html", r=rechnung, a=absender, entwurf=entwurf, **layout_kontext()
         )
         return _als_pdf(html)
+    skonto_satz = None
+    if rechnung.ist_rechnung and rechnung.hat_skonto and rechnung.skonto_bis:
+        from app.domain.skonto import satz_fuer_rechnung
+
+        skonto_satz = satz_fuer_rechnung(
+            rechnung.summe_cent, rechnung.skonto_bp, rechnung.skonto_bis
+        )
     qr = None
     if rechnung.qr_ueberweisung:
         qr = _qr_fuer(absender, rechnung.summe_cent, rechnung.nummer or "Entwurf")
@@ -100,6 +107,7 @@ def rendere_rechnung(rechnung: Rechnung, entwurf: bool) -> bytes:
         a=absender,
         iban=formatiere_iban(absender["iban"]) if absender.get("iban") else None,
         qr=qr,
+        skonto_satz=skonto_satz,
         entwurf=entwurf,
         faellig=rechnung.faellig_am
         or faellig_am(rechnung.rechnungsdatum, rechnung.zahlungsziel_tage),

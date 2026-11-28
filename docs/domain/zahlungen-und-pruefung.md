@@ -10,6 +10,17 @@ Fachlich geklärt mit Philipp am 2026-10-21. Gilt allgemein, nicht nur für unse
 - Teilzahlungen: mehrere Zahlungen je Beleg. Bis zum vollen Betrag ist der Status „teilbezahlt“.
 - Das Zahlungsdatum bestimmt das EÜR-Jahr (siehe `euer.md`).
 
+## Skonto
+
+Umgesetzt am 2026-11-27.
+
+- **Rechtsgrundlage:** Skonto mindert das Entgelt (§ 17 Abs. 1 UStG, Abschn. 10.3 UStAE). In der EÜR zählt nur, was wirklich eingeht (§ 11 EStG). Das abgezogene Skonto ist deshalb weder Einnahme noch Ausgabe, es schließt nur den offenen Rest der Rechnung. Auch die Kleinunternehmergrenze zählt mit dem geringeren Betrag.
+- **Vereinbaren:** Im Rechnungs- oder Angebotseditor Prozent und Frist in Tagen ab Rechnungsdatum. Die Frist muss kürzer sein als das Zahlungsziel. Aus dem Angebot gehen Zahlungsziel und Skonto in die Rechnung über.
+- **Rechnung:** Im PDF steht „Bei Zahlung bis zum … gewähren wir 2 % Skonto (3,04 €). Zu zahlen sind dann 149,16 €.“ Der Betrag wird kaufmännisch auf Cent gerundet. Der QR-Code nennt weiter den vollen Betrag.
+- **E-Rechnung:** In den Zahlungsbedingungen (BT-20) im Format der XRechnung, z. B. `#SKONTO#TAGE=7#PROZENT=2.00#` mit Zeilenumbruch am Ende (Regel BR-DE-18). Gilt auch für ZUGFeRD.
+- **Zahlung:** Beim Erfassen „Den Rest als Skonto ausbuchen“ ankreuzen, oder nachträglich „Rest als Skonto ausbuchen“. Bei vereinbartem Skonto höchstens bis zum vereinbarten Betrag. Ohne Vereinbarung lässt steuy das nur für Reste bis 5 % der Rechnung zu, weil größere Reste meist Teilzahlungen sind (Schutz vor Tippfehlern, keine steuerliche Grenze). Zahlt der Kunde nach der Frist mit Abzug, entscheidet der Nutzer; steuy vermerkt es nur.
+- **Speicherung:** Tabelle `skonto`, append-only wie `zahlung`. Jedes Skonto hängt an der Zahlung, mit der gekürzt gezahlt wurde. Wird die Zahlung rückgängig gemacht, entsteht auch für das Skonto eine Gegenbuchung.
+
 ## Bargeld
 
 - Kein Kassenbuch in Version 1. „Bar“ ist nur eine Zahlungsart.

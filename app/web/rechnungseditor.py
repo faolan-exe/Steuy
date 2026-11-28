@@ -48,6 +48,31 @@ def _datum(formular: MultiDict, name: str, fehler: dict, pflicht: bool = False) 
         return None
 
 
+def _skonto(formular: MultiDict, zahlungsziel_tage: int, fehler: dict) -> tuple[int, int | None]:
+    """Skonto in Prozent („2“ oder „2,5“) und Frist in Tagen. Beide leer: kein Skonto."""
+    from app.domain.skonto import SkontoUngueltig, pruefe_skonto
+
+    prozent = (_text(formular, "skonto_prozent") or "").replace("%", "").strip()
+    tage = _text(formular, "skonto_tage")
+    if not prozent and not tage:
+        return 0, None
+    try:
+        bp = euro_zu_cent(prozent) if prozent else 0
+    except GeldFormatFehler:
+        fehler["skonto_prozent"] = "Bitte eine Zahl angeben, z. B. 2 oder 2,5."
+        return 0, None
+    if tage is not None and not tage.isdigit():
+        fehler["skonto_tage"] = "Bitte ganze Tage angeben, z. B. 7."
+        return 0, None
+    anzahl = int(tage) if tage else None
+    try:
+        pruefe_skonto(bp, anzahl, zahlungsziel_tage)
+    except SkontoUngueltig as e:
+        fehler[e.feld] = str(e)
+        return 0, None
+    return bp, anzahl
+
+
 def lies_formular(formular: MultiDict) -> Eingabe:
     eingabe = Eingabe()
     fehler = eingabe.fehler
@@ -61,6 +86,8 @@ def lies_formular(formular: MultiDict) -> Eingabe:
     if not ziel_text.isdigit() or int(ziel_text) > 365:
         fehler["zahlungsziel_tage"] = "Bitte Tage zwischen 0 und 365 angeben."
         ziel_text = "0"
+
+    skonto_bp, skonto_tage = _skonto(formular, int(ziel_text), fehler)
 
     kontakt_text = _text(formular, "kontakt_id")
     eingabe.kopf = Kopfdaten(
@@ -85,6 +112,8 @@ def lies_formular(formular: MultiDict) -> Eingabe:
         hinweis_steuerbefreiung=_text(formular, "hinweis_steuerbefreiung"),
         zahlungsziel_tage=int(ziel_text),
         qr_ueberweisung=formular.get("qr_ueberweisung") == "y",
+        skonto_bp=skonto_bp,
+        skonto_tage=skonto_tage,
     )
 
     indizes = sorted(int(m.group(1)) for k in formular if (m := _POSITION.match(k)))
@@ -218,6 +247,8 @@ def entwurfsstand(rechnung) -> str:
             "nachbemerkung",
             "hinweis_steuerbefreiung",
             "zahlungsziel_tage",
+            "skonto_bp",
+            "skonto_tage",
             "qr_ueberweisung",
         ]
         if hasattr(rechnung, spalte)

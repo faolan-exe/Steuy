@@ -60,6 +60,8 @@ class Kopfdaten:
     hinweis_steuerbefreiung: str | None
     zahlungsziel_tage: int
     qr_ueberweisung: bool
+    skonto_bp: int = 0
+    skonto_tage: int | None = None
 
 
 @dataclass
@@ -252,6 +254,13 @@ def finalisierungsfehler(rechnung: Rechnung, gewerbe: Gewerbe, regeln: bool = Tr
         fehler.append("Der Leistungszeitraum endet vor seinem Beginn.")
     if any(p.typ == "artikel" and not p.bezeichnung for p in rechnung.positionen):
         fehler.append("Jede Position braucht eine Bezeichnung.")
+    if rechnung.belegart in ("rechnung", "angebot"):
+        from app.domain.skonto import SkontoUngueltig, pruefe_skonto
+
+        try:
+            pruefe_skonto(rechnung.skonto_bp, rechnung.skonto_tage, rechnung.zahlungsziel_tage)
+        except SkontoUngueltig as e:
+            fehler.append(str(e))
     if rechnung.summe_cent < 0 and rechnung.belegart != "korrektur":
         fehler.append(
             "Der Gesamtbetrag darf nicht negativ sein. Dafür gibt es Rechnungskorrekturen."
@@ -594,6 +603,10 @@ def rechnung_aus_angebot(angebot: Rechnung, nutzer_id: int) -> Rechnung:
         "leistung_art",
         "leistung_von",
         "leistung_bis",
+        # Das Angebot nennt das Zahlungsziel „der späteren Rechnung“
+        "zahlungsziel_tage",
+        "skonto_bp",
+        "skonto_tage",
     ):
         setattr(rechnung, feld, getattr(angebot, feld))
     rechnung.bezug_id = angebot.id
@@ -613,6 +626,57 @@ def rechnung_aus_angebot(angebot: Rechnung, nutzer_id: int) -> Rechnung:
     )
     db.session.commit()
     return rechnung
+
+
+KOPIERBAR = ("rechnung", "angebot")
+
+
+def kopiere_beleg(quelle: Rechnung, nutzer_id: int) -> Rechnung:
+    """Neuer Entwurf gleicher Art mit Kunde, Texten und Positionen der Vorlage. Nummer, Datum,
+    Leistungszeitraum, Zahlungen und Bezüge gehören zur alten Rechnung und kommen nicht mit.
+    Die Anschrift kommt frisch aus dem Kontakt, falls die Vorlage einen hat."""
+    if quelle.belegart not in KOPIERBAR:
+        raise AktionNichtMoeglich("Kopieren lassen sich nur Rechnungen und Angebote.")
+    kontakt = db.session.get(Kontakt, quelle.kontakt_id) if quelle.kontakt_id else None
+    if kontakt is not None and kontakt.archiviert:
+        kontakt = None
+    kopie = neuer_entwurf(nutzer_id, quelle.belegart, kontakt=kontakt)
+    if kontakt is None:
+        for feld in (
+            "empfaenger_name",
+            "empfaenger_zusatz",
+            "empfaenger_strasse",
+            "empfaenger_plz",
+            "empfaenger_ort",
+            "empfaenger_land",
+        ):
+            setattr(kopie, feld, getattr(quelle, feld))
+    for feld in (
+        "titel",
+        "einleitung",
+        "nachbemerkung",
+        "hinweis_steuerbefreiung",
+        "zahlungsziel_tage",
+        "skonto_bp",
+        "skonto_tage",
+    ):
+        setattr(kopie, feld, getattr(quelle, feld))
+    # Den QR-Code nur übernehmen, wenn es noch eine Bankverbindung gibt
+    kopie.qr_ueberweisung = quelle.qr_ueberweisung and kopie.qr_ueberweisung
+    kopie.positionen.clear()
+    db.session.flush()
+    for p in quelle.positionen:
+        kopie.positionen.append(_kopie(p))
+    kopie.summe_cent = quelle.summe_cent
+    protokolliere(
+        "beleg_kopiert",
+        nutzer_id=nutzer_id,
+        objekt_typ="rechnung",
+        objekt_id=kopie.id,
+        details={"vorlage": quelle.nummer or f"Entwurf {quelle.id}"},
+    )
+    db.session.commit()
+    return kopie
 
 
 def _kopie(p: Rechnungsposition, faktor: int = 1) -> Rechnungsposition:

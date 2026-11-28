@@ -62,10 +62,12 @@
       <div>
         {% if r.belegart == "angebot" %}
         <p class="text">Dieses Angebot ist gültig bis zum <strong>{{ gueltig | datum }}</strong>. Über Ihren Auftrag freuen wir uns.</p>
+        {% if r.hat_skonto %}<p class="text">Bei Zahlung innerhalb von {{ r.skonto_tage }} Tagen nach Rechnungsdatum gewähren wir {{ r.skonto_bp | prozent }} % Skonto.</p>{% endif %}
         {% elif r.belegart == "korrektur" %}
         <p class="text">Der Betrag der Rechnung {{ r.bezug.nummer if r.bezug else "" }} wird damit nicht mehr fällig.</p>
         {% else %}
         <p class="text">Bitte überweisen Sie den Betrag von <strong>{{ r.summe_cent | euro }}</strong> bis zum <strong>{{ faellig | datum }}</strong>{% if iban %} auf das Konto {{ a.kontoinhaber or a.name }}, IBAN {{ iban }}{% endif %}. Verwendungszweck: {{ r.anzeige_nummer }}.</p>
+        {% if skonto_satz %}<p class="text skonto">{{ skonto_satz }}</p>{% endif %}
         {% endif %}
         {% if r.nachbemerkung %}<p class="text">{{ r.nachbemerkung }}</p>{% endif %}
       </div>

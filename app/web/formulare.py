@@ -441,6 +441,7 @@ class ZahlungFormular(FlaskForm):
     notiz = StringField("Notiz", [Optional(), Length(max=500)])
     referenz = StringField("Referenz", [Optional(), Length(max=100)])
     nachweis = FileField("Nachweis (optional)")
+    skonto = BooleanField("Den Rest als Skonto ausbuchen")
 
     betrag_cent: int | None = None
     angekommen_cent: int | None = None
@@ -628,3 +629,9 @@ class AnlagegutFormular(FlaskForm):
             ]
             return False
         return gueltig
+
+
+class KategorieFormular(FlaskForm):
+    name = StringField("Name", [DataRequired(PFLICHT), Length(max=80)])
+    vorbild_id = AuswahlFeld("Zählt in der EÜR wie", choices=[("", "– bitte wählen –")])
+    beschreibung = StringField("Beschreibung (optional)", [Optional(), Length(max=300)])

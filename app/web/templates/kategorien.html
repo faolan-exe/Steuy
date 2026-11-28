@@ -1,0 +1,66 @@
+{% extends "basis.html" %}
+{% from "formular.html" import feld %}
+{% from "einstellungen_reiter.html" import reiter with context %}
+{% block titel %}Kategorien – Einstellungen – steuy{% endblock %}
+{% block inhalt_klasse %}schmal{% endblock %}
+{% block inhalt %}
+<div class="seitenkopf">
+  <h1>Einstellungen</h1>
+</div>
+{{ reiter("einstellungen.kategorien") }}
+<section class="karte">
+  <div class="karte-kopf"><h2>Eigene Kategorien</h2></div>
+  <div class="karte-inhalt">
+    <p class="hinweis">Für eine feinere Übersicht, z. B. „Objektive“ und „Speicherkarten“ statt nur „Waren und Material“. Jede eigene Kategorie zählt in der Anlage EÜR wie die mitgelieferte, die du dazu wählst. Verschieben sich die Zeilen im nächsten Vordruck, wandert sie mit.</p>
+  </div>
+  {% if eigene %}
+  <div class="tabellenrahmen">
+    <table class="tabelle">
+      <thead><tr><th>Name</th><th>Zählt wie</th><th>EÜR {{ vordruck or "" }}</th><th></th></tr></thead>
+      <tbody>
+        {% for k in eigene %}
+        <tr{% if not k.aktiv %} class="durchgestrichen"{% endif %}>
+          <td><a href="{{ url_for('einstellungen.kategorie_bearbeiten', kategorie_id=k.id) }}">{{ k.name }}</a>{% if not k.aktiv %} <span class="status status-aus">ausgeblendet</span>{% endif %}{% if k.beschreibung %}<div class="hinweis">{{ k.beschreibung }}</div>{% endif %}</td>
+          <td>{{ "Ausgabe" if k.art == "ausgabe" else "Einnahme" }}: {{ k.vorbild.name }}</td>
+          <td>{{ zeile(k) }}</td>
+          <td class="rechts">
+            <form method="post" action="{{ url_for('einstellungen.kategorie_aktiv', kategorie_id=k.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="aktiv" value="{{ '' if k.aktiv else 'y' }}">
+              <button class="knopf knopf-text" type="submit">{{ "Ausblenden" if k.aktiv else "Wieder einblenden" }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="karte-inhalt"><p class="leer">Noch keine eigenen Kategorien.</p></div>
+  {% endif %}
+  <form method="post" novalidate class="karte-inhalt" data-ungespeichert>
+    {{ formular.csrf_token }}
+    <h3>Neue Kategorie</h3>
+    <div class="feldraster">
+      {{ feld(formular.name) }}
+      {{ feld(formular.vorbild_id, hinweis="Bestimmt die Zeile in der Anlage EÜR und das Konto im DATEV-Export.") }}
+      {{ feld(formular.beschreibung, klasse="ganz") }}
+    </div>
+    <div class="formular-fuss"><button class="knopf knopf-primaer" type="submit">Kategorie anlegen</button></div>
+  </form>
+</section>
+<section class="karte abstand-oben">
+  <div class="karte-kopf"><h2>Mitgeliefert</h2></div>
+  <div class="karte-inhalt"><p class="hinweis">Diese Kategorien sind fest mit den Zeilen der Anlage EÜR verbunden und lassen sich nicht ändern.</p></div>
+  <div class="tabellenrahmen">
+    <table class="tabelle">
+      <thead><tr><th>Name</th><th>Art</th><th>EÜR {{ vordruck or "" }}</th></tr></thead>
+      <tbody>
+        {% for k in mitgelieferte %}
+        <tr><td>{{ k.name }}</td><td>{{ "Ausgabe" if k.art == "ausgabe" else "Einnahme" }}</td><td>{{ zeile(k) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

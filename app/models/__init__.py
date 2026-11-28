@@ -26,7 +26,7 @@ from app.models.rollenrecht import Rollenrecht
 from app.models.shop import ShopBestellung
 from app.models.versand import Versand
 from app.models.wiederkehrend import WiederkehrendePosition, WiederkehrendeRechnung
-from app.models.zahlung import Zahlung
+from app.models.zahlung import Skonto, Zahlung
 
 __all__ = [
     "Drucklayout",
@@ -60,6 +60,7 @@ __all__ = [
     "Rechnungsposition",
     "Rollenrecht",
     "ShopBestellung",
+    "Skonto",
     "Versand",
     "WiederkehrendePosition",
     "WiederkehrendeRechnung",

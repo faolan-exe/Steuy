@@ -84,7 +84,8 @@ def berechne(jahr: int) -> Ergebnis:
             text += f" (gezahlt {z.datum:%d.%m.%Y}, Jahreswechsel)"
         posten.append(
             Posten(
-                zuordnung.get(b.kategorie_id, OHNE_ZUORDNUNG[b.art]),
+                # Eigene Kategorien stehen in der Zeile ihres Vorbilds
+                zuordnung.get(b.kategorie.grundkategorie.id, OHNE_ZUORDNUNG[b.art]),
                 b.art,
                 z.datum,
                 text,

@@ -1,5 +1,5 @@
 {% extends "basis.html" %}
-{% from "formular.html" import feld %}
+{% from "formular.html" import feld, haken %}
 {% from "icons.html" import icon %}
 {% from "teile.html" import kunde, belegkette %}
 {% set nav_aktiv = "angebote" if r.belegart == "angebot" else "rechnungen" %}
@@ -41,6 +41,9 @@
     {% if r.ist_rechnung and naechste_mahnstufe and not r.gesperrt_fuer_mahnungen and darf("rechnungen_versenden") %}
       {{ mahn_knopf(naechste_mahnstufe, "knopf") }}
     {% endif %}
+    {% if kopierbar and darf("entwuerfe") %}
+      <form method="post" action="{{ url_for('rechnungen.kopieren', rechnung_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="knopf knopf-text" type="submit" title="Neuer Entwurf mit gleichem Kunden, gleichen Texten und Positionen">Kopieren</button></form>
+    {% endif %}
     {% if r.pdf_sha256 and darf("rechnungen_versenden") %}<a class="knopf" href="{{ url_for('rechnungen.senden', rechnung_id=r.id) }}">Per E-Mail senden</a>{% endif %}
     <a class="knopf knopf-primaer" href="{{ url_for('rechnungen.pdf_anzeigen', rechnung_id=r.id, herunterladen=1) }}">PDF herunterladen</a>
     {% if r.xml_sha256 %}<a class="knopf" href="{{ url_for('rechnungen.xml_herunterladen', rechnung_id=r.id) }}" title="E-Rechnung als XML (EN 16931). Steckt auch im PDF.">E-Rechnung (XML)</a>{% endif %}
@@ -58,9 +61,11 @@
       <dt>Stornieren</dt><dd class="hinweis">Nicht möglich, solange Zahlungen eingegangen sind. Erst die Zahlung unter „Zahlungen“ rückgängig machen.</dd>
       {% endif %}
       {% if r.bezahlt_cent %}<dt>Bezahlt</dt><dd>{{ r.bezahlt_cent | euro }}</dd>{% endif %}
+      {% if r.skonto_abgezogen_cent %}<dt>Skonto abgezogen</dt><dd>{{ r.skonto_abgezogen_cent | euro }}</dd>{% endif %}
       {% if r.offen_cent %}<dt>Offen</dt><dd><strong>{{ r.offen_cent | euro }}</strong></dd>{% endif %}
       <dt>{{ {"angebot": "Angebotsdatum", "lieferschein": "Lieferscheindatum"}.get(r.belegart, "Rechnungsdatum") }}</dt><dd>{{ r.rechnungsdatum | datum }}</dd>
       {% if r.faellig_am %}<dt>Fällig am</dt><dd>{{ r.faellig_am | datum }}</dd>{% endif %}
+      {% if r.hat_skonto %}<dt>Skonto</dt><dd>{{ r.skonto_bp | prozent }} % ({{ r.skonto_cent | euro }}) {% if r.ist_rechnung and r.skonto_bis %}bei Zahlung bis {{ r.skonto_bis | datum }}{% else %}bei Zahlung innerhalb von {{ r.skonto_tage }} Tagen{% endif %}</dd>{% endif %}
       {% if r.gueltig_bis %}<dt>Gültig bis</dt><dd>{{ r.gueltig_bis | datum }}</dd>{% endif %}
       {% if r.bezug %}<dt>{{ {"korrektur": "Storniert", "lieferschein": "Zu Rechnung"}.get(r.belegart, "Aus Angebot") }}</dt><dd><a href="{{ url_for('rechnungen.detail', rechnung_id=r.bezug.id) }}">{{ r.bezug.belegname }} {{ r.bezug.nummer }}</a></dd>{% endif %}
       {% if r.finalisiert_am %}<dt>Finalisiert</dt><dd>{{ r.finalisiert_am.strftime("%d.%m.%Y %H:%M") }}</dd>{% endif %}
@@ -133,6 +138,8 @@
               {% if gebuehr > 0 and not ist_storniert(z) %}<span class="status status-orange">Gebühr {{ gebuehr | euro }}</span>{% endif %}
               {% if z.referenz and not z.storno_von_id %}<div class="hinweis">Ref. {{ z.referenz }}</div>{% endif %}
               {% if z.notiz and not z.storno_von_id %}<div class="hinweis">{{ z.notiz }}</div>{% endif %}
+              {% set sk = skonto_zur_zahlung(z) %}
+              {% if sk %}<div class="hinweis">Rest {{ sk.betrag_cent | euro }} als Skonto ausgebucht{% if r.skonto_bis and z.datum > r.skonto_bis %} (nach der Skontofrist){% endif %}</div>{% endif %}
             </td>
             <td class="rechts">
               {% if darf("zahlungen") and not z.storno_von_id and not ist_storniert(z) %}
@@ -150,6 +157,13 @@
     {% else %}
     <div class="karte-inhalt"><p class="leer">Noch keine Zahlung eingegangen.</p></div>
     {% endif %}
+    {% if darf("zahlungen") and skonto_rest %}
+    <form method="post" action="{{ url_for('rechnungen.skonto', rechnung_id=r.id) }}" class="karte-inhalt skonto-ausbuchen" data-bestaetigen="Den offenen Rest von {{ skonto_rest | euro }} als Skonto ausbuchen? Die Rechnung gilt dann als bezahlt. In der EÜR zählt nur das Geld, das wirklich eingegangen ist." data-bestaetigen-knopf="Als Skonto ausbuchen">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="hinweis">Hat der Kunde Skonto abgezogen? Dann ist der Rest von {{ skonto_rest | euro }} nicht mehr offen.</p>
+      <button class="knopf" type="submit">Rest als Skonto ausbuchen</button>
+    </form>
+    {% endif %}
     {% if darf("zahlungen") and r.offen_cent > 0 %}
     <form method="post" action="{{ url_for('rechnungen.zahlung_erfassen', rechnung_id=r.id) }}#zahlungen" novalidate enctype="multipart/form-data" class="karte-inhalt zahlungsformular">
       {{ formular.csrf_token }}
@@ -162,6 +176,14 @@
         {{ feld(formular.referenz, hinweis="z. B. PayPal-Transaktions-ID oder Verwendungszweck.") }}
         {{ feld(formular.nachweis, hinweis="Kontoauszug oder PayPal-Beleg als PDF, JPG oder PNG.") }}
         {{ feld(formular.notiz, klasse="ganz") }}
+        <div class="ganz">
+          {{ haken(formular.skonto) }}
+          {% if r.hat_skonto %}
+          <p class="hinweis">Mit Skonto sind {{ (r.summe_cent - r.skonto_cent) | euro }} zu zahlen{% if r.skonto_bis %}, bis {{ r.skonto_bis | datum }}{% endif %}. Ist weniger angekommen, bucht steuy den Rest bis höchstens {{ r.skonto_cent | euro }} als Skonto aus.</p>
+          {% else %}
+          <p class="hinweis">Nur ankreuzen, wenn der Kunde Skonto abgezogen hat. Ohne vereinbartes Skonto höchstens 5 % der Rechnung, sonst ist es eine Teilzahlung.</p>
+          {% endif %}
+        </div>
       </div>
       <div class="formular-fuss"><button class="knopf knopf-primaer" type="submit">Zahlung erfassen</button></div>
     </form>

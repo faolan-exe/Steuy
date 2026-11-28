@@ -83,6 +83,8 @@ def daten(rechnung: Rechnung, absender: dict) -> ERechnung:
         kontoinhaber=absender.get("kontoinhaber"),
         kaeuferreferenz=(rechnung.kontakt.leitweg_id if rechnung.kontakt else None) or None,
         verwendungszweck=rechnung.nummer,
+        skonto_bp=0 if korrektur else rechnung.skonto_bp,
+        skonto_tage=None if korrektur else rechnung.skonto_tage,
     )
 
 

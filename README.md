@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.10.0" src="https://img.shields.io/badge/Version-0.10.0-0f7c80"></a>
+  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.11.0" src="https://img.shields.io/badge/Version-0.11.0-0f7c80"></a>
   <img alt="Status: Alpha" src="https://img.shields.io/badge/Status-Alpha-c62828">
   <a href="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="E-Rechnung: ZUGFeRD und XRechnung" src="https://img.shields.io/badge/E--Rechnung-ZUGFeRD%20%C2%B7%20XRechnung-2f6fb6">
@@ -67,7 +67,7 @@ GitHub, ob es eine neue Version gibt (abschaltbar unter *Einstellungen → Updat
   bezahlt per QR-Code den offenen Betrag und nimmt Angebote online an. Du siehst am Beleg, ob und wann er den Link geöffnet hat.
 - **PDF/A mit eigenem Gesicht:** fünf Drucklayouts, dein Logo, deine Farben und Schrift, QR-Code für die Überweisung,
   Vorschau beim Bearbeiten.
-- **Zahlungen und Mahnwesen:** Zahlungseingänge und Teilzahlungen, PayPal-Gebühren, offene Posten, Erinnerung und Mahnstufen
+- **Zahlungen und Mahnwesen:** Zahlungseingänge und Teilzahlungen, Skonto, PayPal-Gebühren, offene Posten, Erinnerung und Mahnstufen
   von Hand oder automatisch. Überfällige Rechnungen sind rot markiert und haben einen eigenen Filter.
 - **Wiederkehrende Rechnungen** für Abos und Dauerkunden, monatlich bis jährlich, mit Platzhaltern wie `{monat}`, auf Wunsch
   automatisch festgeschrieben und verschickt.
