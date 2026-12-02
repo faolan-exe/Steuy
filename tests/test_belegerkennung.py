@@ -22,11 +22,11 @@ Vielen Dank für Ihren Einkauf
 """
 
 AMAZON = """Amazon EU S.à r.l.
-Rechnungsnummer: DE632C134AEUI
-Rechnungsdatum 7. September 2026
-Artikel   1   129,90 €
-Versand        12,00 €
-Zu zahlen   141,90 €
+Rechnungsnummer: DE000TEST0001
+Rechnungsdatum 3. März 2026
+Artikel   1   59,90 €
+Versand        4,99 €
+Zu zahlen   64,89 €
 """
 
 ENGLISCH = """Software Abo Ltd
@@ -47,9 +47,9 @@ def test_tankbeleg():
 def test_amazon():
     v = aus_text(AMAZON)
     assert v.lieferant == "Amazon EU S.à r.l."
-    assert v.datum == date(2026, 9, 7)
-    assert v.belegnummer == "DE632C134AEUI"
-    assert v.betrag_cent == 14190
+    assert v.datum == date(2026, 3, 3)
+    assert v.belegnummer == "DE000TEST0001"
+    assert v.betrag_cent == 6489
 
 
 def test_englisch():
