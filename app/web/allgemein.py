@@ -11,7 +11,13 @@ from app.domain.rollen import Recht
 from app.extensions import db
 from app.services.einrichtung import aktuelles_gewerbe, grenze, setze_ziel
 from app.services.suche import MIN_ZEICHEN, suche
-from app.services.zahlungen import jahre_mit_daten, kennzahlen, rechnungsstand, zu_pruefen
+from app.services.zahlungen import (
+    jahre_mit_daten,
+    kennzahlen,
+    kennzahlen_nach_belegdatum,
+    rechnungsstand,
+    zu_pruefen,
+)
 from app.web.rechte import braucht_recht
 
 bp = Blueprint("allgemein", __name__)
@@ -37,10 +43,14 @@ def start():
     jahre = jahre_mit_daten()
     jahr = int(gewaehlt) if gewaehlt.isdigit() and int(gewaehlt) in jahre else aktuell
     werte = kennzahlen(jahr)
+    # Übersicht wahlweise nach Belegdatum wie in Lexware; Grenze und Ziel bleiben beim Zufluss
+    nach_beleg = request.args.get("ansicht") == "beleg"
+    anzeige = kennzahlen_nach_belegdatum(jahr) if nach_beleg else werte
     uebersicht = {
         "jahr": jahr,
-        "einnahmen_cent": werte["einnahmen_cent"],
-        "ausgaben_cent": werte["ausgaben_cent"],
+        "ansicht": "beleg" if nach_beleg else "zahlung",
+        "einnahmen_cent": anzeige["einnahmen_cent"],
+        "ausgaben_cent": anzeige["ausgaben_cent"],
         "umsatz_cent": werte["einnahmen_cent"],
         "offen_cent": werte["offen_cent"],
         "offen_ausgaben_cent": 0,
@@ -50,11 +60,11 @@ def start():
         ],
         "linien": None,
     }
-    if werte["einnahmen_cent"] or werte["ausgaben_cent"]:
-        hoechster = max(*werte["einnahmen_monate"], *werte["ausgaben_monate"], 1)
+    if any(anzeige["einnahmen_monate"]) or any(anzeige["ausgaben_monate"]):
+        hoechster = max(*anzeige["einnahmen_monate"], *anzeige["ausgaben_monate"], 1)
         uebersicht["linien"] = {
-            "einnahmen": _diagrammpunkte(werte["einnahmen_monate"], hoechster),
-            "ausgaben": _diagrammpunkte(werte["ausgaben_monate"], hoechster),
+            "einnahmen": _diagrammpunkte(anzeige["einnahmen_monate"], hoechster),
+            "ausgaben": _diagrammpunkte(anzeige["ausgaben_monate"], hoechster),
         }
     stand = rechnungsstand(jahr)
     gewerbe = aktuelles_gewerbe()

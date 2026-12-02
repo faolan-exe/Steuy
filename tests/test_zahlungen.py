@@ -374,3 +374,48 @@ def test_keine_blockierbare_confirm_abfrage(angemeldet, rechnung, admin):
     assert "confirm(" not in seite
     assert 'data-bestaetigen="Diese Zahlung rückgängig machen?' in seite
     assert "js/app.js" in seite
+
+
+def test_kennzahlen_nach_belegdatum_wie_lexware(admin, session):
+    """Nach Beleg- und Rechnungsdatum, egal ob bezahlt; Stornos gleichen aus, volle Beträge."""
+    from datetime import date as tag
+
+    from app.models import Kategorie
+    from app.services.buchungen import Buchungsdaten, festschreiben, lege_entwurf_an, storniere
+    from app.services.zahlungen import kennzahlen_nach_belegdatum
+
+    kategorien = {k.name: k.id for k in session.execute(select(Kategorie)).scalars()}
+
+    def buche(art, datum, cent, kategorie, prozent=100):
+        b = lege_entwurf_an(
+            Buchungsdaten(
+                art=art,
+                belegdatum=datum,
+                betrag_cent=cent,
+                kategorie_id=kategorien[kategorie],
+                betrieblich_prozent=prozent,
+                kontakt_id=None,
+                partner="Muster",
+                belegnummer=None,
+                beschreibung=None,
+                beleg_id=None,
+            ),
+            admin.id,
+        )
+        return festschreiben(b, admin.id)
+
+    buche("einnahme", tag(2025, 3, 1), 50000, "Umsatzerlöse")
+    storniere(buche("einnahme", tag(2025, 4, 1), 42500, "Umsatzerlöse"), admin.id)
+    buche("ausgabe", tag(2025, 3, 2), 6750, "Sonstige Ausgaben", prozent=70)
+    buche("ausgabe", tag(2024, 12, 30), 999, "Sonstige Ausgaben")
+    werte = kennzahlen_nach_belegdatum(2025)
+    assert (werte["einnahmen_cent"], werte["ausgaben_cent"]) == (50000, 6750)
+    assert werte["einnahmen_monate"][2] == 50000 and werte["einnahmen_monate"][3] == 0
+
+
+def test_dashboard_umschalter_belegdatum(angemeldet):
+    seite = angemeldet.get("/?ansicht=beleg").get_data(as_text=True)
+    assert 'value="beleg" selected' in seite and "Nach Belegdatum" in seite
+    assert "Differenz" in seite
+    seite = angemeldet.get("/").get_data(as_text=True)
+    assert 'value="zahlung" selected' in seite and "Zuflussprinzip" in seite

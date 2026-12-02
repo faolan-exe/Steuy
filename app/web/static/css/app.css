@@ -1038,6 +1038,7 @@ p.rechts { text-align: right; }
 /* ---------- EÜR ---------- */
 
 .euerkopf { padding: 1rem 1.25rem; }
+.jahreswahl { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .jahreswahl .feld { width: auto; padding: 0.45rem 0.6rem; }
 .euerkopfzeile,
 .euerzeile summary,

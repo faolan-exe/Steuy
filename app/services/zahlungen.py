@@ -429,6 +429,38 @@ def kennzahlen(jahr: int) -> dict:
     }
 
 
+def kennzahlen_nach_belegdatum(jahr: int) -> dict:
+    """Einnahmen und Ausgaben nach Beleg- bzw. Rechnungsdatum, egal ob bezahlt, wie die Ansicht
+    „Nach Belegdatum“ in Lexware. Zum Vergleichen, für die EÜR zählt das Zahlungsdatum.
+
+    Volle Beträge (auch der private Anteil), Stornos und Rechnungskorrekturen gleichen ihr
+    Original im selben Monat aus."""
+    einnahmen = [0] * 12
+    ausgaben = [0] * 12
+    buchungen = db.session.execute(
+        select(Buchung).where(
+            Buchung.status == "festgeschrieben", extract("year", Buchung.belegdatum) == jahr
+        )
+    ).scalars()
+    for b in buchungen:
+        (einnahmen if b.art == "einnahme" else ausgaben)[b.belegdatum.month - 1] += b.betrag_cent
+    rechnungen = db.session.execute(
+        select(Rechnung).where(
+            Rechnung.belegart.in_(["rechnung", "korrektur"]),
+            Rechnung.finalisiert_am.is_not(None),
+            extract("year", Rechnung.rechnungsdatum) == jahr,
+        )
+    ).scalars()
+    for r in rechnungen:
+        einnahmen[r.rechnungsdatum.month - 1] += r.summe_cent
+    return {
+        "einnahmen_cent": sum(einnahmen),
+        "einnahmen_monate": einnahmen,
+        "ausgaben_cent": sum(ausgaben),
+        "ausgaben_monate": ausgaben,
+    }
+
+
 def rechnungsstand(jahr: int, heute: date | None = None) -> dict:
     """Für das Kreisdiagramm: geschriebene Rechnungen eines Jahres nach Zustand.
 

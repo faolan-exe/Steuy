@@ -189,6 +189,10 @@
     <div class="karte-kopf">
       <h2 id="uebersicht">Übersicht</h2>
       <form method="get" class="jahreswahl">
+        <select class="feld" name="ansicht" aria-label="Ansicht" data-sofort-senden>
+          <option value="zahlung" {% if uebersicht.ansicht == "zahlung" %}selected{% endif %}>Nach Zahlungsdatum</option>
+          <option value="beleg" {% if uebersicht.ansicht == "beleg" %}selected{% endif %}>Nach Belegdatum</option>
+        </select>
         <select class="feld" name="jahr" aria-label="Jahr" data-sofort-senden>
           {% for j in jahre %}<option value="{{ j }}" {% if j == uebersicht.jahr %}selected{% endif %}>{{ "Aktuelles Jahr (" ~ j ~ ")" if j == aktuell_jahr else j }}</option>{% endfor %}
         </select>
@@ -205,7 +209,7 @@
           <span class="wert">{{ uebersicht.ausgaben_cent | euro }}</span>
         </div>
         <div class="kennzahl">
-          <span class="bezeichnung">Gewinn</span>
+          <span class="bezeichnung">{{ "Gewinn" if uebersicht.ansicht == "zahlung" else "Differenz" }}</span>
           <span class="wert">{{ (uebersicht.einnahmen_cent - uebersicht.ausgaben_cent) | euro }}</span>
         </div>
       </div>
@@ -220,10 +224,14 @@
         <polyline points="{{ uebersicht.linien.ausgaben }}" fill="none" stroke="var(--rot)" stroke-width="2.5" stroke-linejoin="round"/>
         <polyline points="{{ uebersicht.linien.einnahmen }}" fill="none" stroke="var(--gruen)" stroke-width="2.5" stroke-linejoin="round"/>
         {% else %}
-        <text x="375" y="125" text-anchor="middle" style="font-size: 14px">Noch keine Zahlungseingänge</text>
+        <text x="375" y="125" text-anchor="middle" style="font-size: 14px">{{ "Noch keine Zahlungseingänge" if uebersicht.ansicht == "zahlung" else "Noch keine Belege" }}</text>
         {% endif %}
       </svg>
-      <p class="hinweis">Gewinn nach Zahlungsdatum (Zuflussprinzip) im gewählten Jahr.</p>
+      {% if uebersicht.ansicht == "zahlung" %}
+      <p class="hinweis">Gewinn nach Zahlungsdatum (Zuflussprinzip) im gewählten Jahr, so zählt er für die EÜR.</p>
+      {% else %}
+      <p class="hinweis">Nach Beleg- und Rechnungsdatum, egal ob schon bezahlt (wie „Nach Belegdatum“ in Lexware). Volle Beträge. Für die EÜR zählt das Zahlungsdatum.</p>
+      {% endif %}
     </div>
   </section>
 

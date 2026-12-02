@@ -542,11 +542,14 @@ def test_zahlungen_aus_dem_journal_bis_auf_den_cent(admin, session):
         ("RE0042", "08.01.2025", 19900),
     ]
     vorjahr = session.execute(select(Buchung).where(Buchung.belegnummer == "RE0042")).scalar_one()
+    # Ohne Beleg-Export ist das Rechnungsdatum unbekannt: Das Journal nennt bei der Zahlung nur
+    # deren eigenes Datum
     assert (vorjahr.art, f"{vorjahr.belegdatum:%d.%m.%Y}", vorjahr.zahlstatus) == (
         "einnahme",
-        "18.12.2024",
+        "08.01.2025",
         "bezahlt",
     )
+    assert ergebnis.vorjahr_ohne_datum == ["RE0042"]
     assert vorjahr.kategorie.name == "Umsatzerlöse" and vorjahr.partner == "Muster Bar"
     # EÜR: Bewirtung mit 70 % über beide Teilzahlungen genau 14,07 € (nicht 7,04 + 7,04)
     euer = berechne(2025)
@@ -594,3 +597,45 @@ def test_oberflaeche_journal_ersetzt_die_listen(angemeldet, session):
     token = seite.split('name="token" value="')[1].split('"')[0]
     angemeldet.post("/import/archiv", data={"token": token, "aktion": "importieren"})
     assert _zahlungen(session) == [("A1", "05.03.2025", 11900)]
+
+
+def beleg_export(*dateien):
+    """dateien: (Dateiname, Inhalt)"""
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w") as z:
+        for name, inhalt in dateien:
+            z.writestr(name, inhalt)
+    return puffer.getvalue()
+
+
+def test_beleg_export_liefert_datum_und_pdf_der_vorjahresrechnung(admin, session):
+    from app.domain.lexware_belege import BelegExport, ist_beleg_export
+    from app.services.archivimport import uebernehme_journal
+
+    pdf = text_pdf("Rechnung RE0042")
+    export = beleg_export(
+        ("2024-12-18_Einnahme_RE0042_Muster Bar.pdf", pdf),
+        ("2025-03-05_Ausgabe_4711+Seite 1_Muster Verlag.pdf", text_pdf("x")),
+    )
+    assert ist_beleg_export(export) and not ist_beleg_export(archiv(beleg("A1", "1.00")))
+    zahlung = journal(("1486", "10002", "199,00", "08.01.2025", "08.01.2025", "RE0042"))
+
+    vorschau = uebernehme_journal(zahlung, admin.id, pruefen=True, belege=BelegExport([export]))
+    assert vorschau.vorjahr_angelegt == ["RE0042 (199,00 €) vom 18.12.2024 mit PDF"]
+    assert vorschau.vorjahr_ohne_datum == []
+
+    uebernehme_journal(zahlung, admin.id, belege=BelegExport([export]))
+    buchung = session.execute(select(Buchung)).scalar_one()
+    assert f"{buchung.belegdatum:%d.%m.%Y}" == "18.12.2024"
+    assert buchung.beleg is not None and buchung.zahlstatus == "bezahlt"
+
+
+def test_ohne_beleg_export_zahlungsdatum_und_hinweis(admin, session):
+    from app.services.archivimport import uebernehme_journal
+
+    ergebnis = uebernehme_journal(
+        journal(("1486", "10002", "199,00", "08.01.2025", "08.01.2025", "RE0042")), admin.id
+    )
+    assert ergebnis.vorjahr_ohne_datum == ["RE0042"]
+    buchung = session.execute(select(Buchung)).scalar_one()
+    assert f"{buchung.belegdatum:%d.%m.%Y}" == "08.01.2025" and buchung.beleg is None

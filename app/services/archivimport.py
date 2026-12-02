@@ -24,6 +24,7 @@ from app.domain.datev_archiv import (
     lies_archiv,
 )
 from app.domain.geld import GeldFormatFehler, cent_zu_euro, euro_zu_cent
+from app.domain.lexware_belege import BelegExport
 from app.domain.lexware_journal import (
     JournalUngueltig,
     JournalZahlung,
@@ -383,6 +384,7 @@ class JournalErgebnis:
     art: str = "journal"
     erfasst: int = 0
     vorjahr_angelegt: list[str] = field(default_factory=list)
+    vorjahr_ohne_datum: list[str] = field(default_factory=list)
     schon_erfasst: int = 0
     entwuerfe: list[str] = field(default_factory=list)
     ohne_treffer: list[str] = field(default_factory=list)
@@ -392,7 +394,8 @@ class JournalErgebnis:
 
 @dataclass
 class NichtGebraucht:
-    """Eine CSV-Liste, die neben dem Journal nicht gebraucht wird."""
+    """Eine Datei, die für die Zahlungen nicht gebraucht wird (CSV-Liste neben dem Journal)
+    oder nur nachschlagen hilft (Beleg-Export)."""
 
     art: str = "nicht_gebraucht"
 
@@ -452,20 +455,33 @@ def _schon_erfasst(z: JournalZahlung, kandidaten: list[_Ziel]) -> bool:
     )
 
 
-def _vorjahresrechnung(z: JournalZahlung, nutzer_id: int) -> Buchung:
+def _vorjahresrechnung(z: JournalZahlung, export: BelegExport, nutzer_id: int) -> Buchung:
     """Zahlung auf eine Rechnung, die nicht im Archiv steht (meist aus dem Vorjahr): Einnahme
-    mit den Angaben aus dem Journal anlegen, damit die Zahlung in die EÜR kommt."""
+    anlegen, damit die Zahlung in die EÜR kommt. Rechnungsdatum und PDF kommen aus dem
+    Beleg-Export. Das Journal nennt bei der Zahlung nur ihr eigenes Datum; ohne Beleg-Export
+    steht deshalb das Zahlungsdatum als Belegdatum da (der Import weist darauf hin)."""
+    gefunden = export.finde("einnahme", z.belegnummer)
+    beleg_id = None
+    if gefunden:
+        eintrag_export, datei = gefunden
+        try:
+            beleg_id = lade_hoch(eintrag_export.dateiname.rsplit("/", 1)[-1], datei, nutzer_id).id
+        except BelegVorhanden:
+            db.session.rollback()
+        except BelegUngueltig:
+            db.session.rollback()
     eintrag = Eintrag(
         guid=f"journal-{z.zeile}",
         art="einnahme",
-        datum=z.belegdatum or z.datum,
+        datum=gefunden[0].datum if gefunden else z.datum,
         faellig=None,
         rechnungsnr=z.belegnummer,
         partner_nr=int(z.partner_konto) if z.partner_konto.isdigit() else None,
         partner=z.partner,
         ort=None,
         ust_idnr=None,
-        info="Rechnung aus Lexware, nur aus dem Buchungsjournal übernommen (ohne PDF)",
+        info="Rechnung aus Lexware, aus dem Buchungsjournal übernommen"
+        + ("" if gefunden else " (Rechnungsdatum unbekannt, ohne PDF)"),
     )
     kontakt = _finde_kontakt(eintrag)
     if eintrag.partner and kontakt is None:
@@ -483,7 +499,7 @@ def _vorjahresrechnung(z: JournalZahlung, nutzer_id: int) -> Buchung:
             partner=z.partner,
             belegnummer=z.belegnummer,
             beschreibung=eintrag.info,
-            beleg_id=None,
+            beleg_id=beleg_id,
         ),
         nutzer_id,
     )
@@ -492,7 +508,11 @@ def _vorjahresrechnung(z: JournalZahlung, nutzer_id: int) -> Buchung:
 
 
 def uebernehme_journal(
-    inhalt: bytes, nutzer_id: int, pruefen: bool = False, bekannt: set | None = None
+    inhalt: bytes,
+    nutzer_id: int,
+    pruefen: bool = False,
+    bekannt: set | None = None,
+    belege: BelegExport | None = None,
 ) -> JournalErgebnis:
     """Trägt die Zahlungen aus dem Lexware-Journal bei den übernommenen Buchungen ein, mit dem
     Buchungsdatum aus Lexware. So ergibt die EÜR dieselben Beträge wie in Lexware.
@@ -500,8 +520,10 @@ def uebernehme_journal(
     Zugeordnet wird über Art und Belegnummer, bei mehreren Belegen mit derselben Nummer über
     Partner und offenen Betrag. Einnahmen ohne Beleg im Archiv (Rechnung aus dem Vorjahr) legt der
     Import aus dem Journal an. Schon erfasste Zahlungen (gleicher Tag, gleicher Betrag) werden
-    übersprungen, so lässt sich der Import wiederholen."""
+    übersprungen, so lässt sich der Import wiederholen. `belege` (Beleg-Export) liefert für diese
+    Rechnungen Datum und PDF."""
     ergebnis = JournalErgebnis()
+    belege = belege or BelegExport()
     try:
         zahlungen, probleme = lies_zahlungen(inhalt)
     except JournalUngueltig as fehler:
@@ -525,11 +547,15 @@ def uebernehme_journal(
                 ergebnis.entwuerfe.append(z.bezeichnung)
                 continue
             if ziel is None and z.art == "einnahme" and not kandidaten:
-                ergebnis.vorjahr_angelegt.append(
-                    f"{z.belegnummer or 'ohne Nummer'} ({cent_zu_euro(z.betrag_cent)})"
-                )
+                gefunden = belege.finde("einnahme", z.belegnummer)
+                text = f"{z.belegnummer or 'ohne Nummer'} ({cent_zu_euro(z.betrag_cent)})"
+                if gefunden:
+                    text += f" vom {gefunden[0].datum:%d.%m.%Y} mit PDF"
+                else:
+                    ergebnis.vorjahr_ohne_datum.append(z.belegnummer or "ohne Nummer")
+                ergebnis.vorjahr_angelegt.append(text)
                 if not pruefen:
-                    buchung = _vorjahresrechnung(z, nutzer_id)
+                    buchung = _vorjahresrechnung(z, belege, nutzer_id)
                     ziel = _Ziel(buchung, buchung.partner, buchung.offen_cent)
                     offene[nummer].append(ziel)
                 else:

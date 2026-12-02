@@ -19,6 +19,7 @@ from flask import (
 from flask_login import current_user
 
 from app.domain.csvimport import FELDER, PFLICHT, CsvUngueltig, lies, vorschlag
+from app.domain.lexware_belege import BelegExport, ist_beleg_export
 from app.domain.lexware_journal import ist_journal
 from app.domain.rollen import Recht
 from app.services.archivimport import (
@@ -162,12 +163,14 @@ def archiv():
             (pfad / f"{nr:03d}.name").write_text(datei.filename[:200], encoding="utf-8")
     pruefen = request.form.get("aktion") != "importieren"
     bekannt: set = set()
-    archive, listen, journale = [], [], []
+    archive, listen, journale, belegexporte = [], [], [], []
     for zip_datei in sorted(pfad.glob("*.zip")):
         name = zip_datei.with_suffix(".name").read_text(encoding="utf-8")
         roh = zip_datei.read_bytes()
         if ist_journal(roh):
             journale.append((name, roh))
+        elif ist_beleg_export(roh):
+            belegexporte.append((name, roh))
         elif ist_zahlungsliste(roh):
             listen.append((name, roh))
         elif enthalten := zahlungslisten_im_zip(roh):
@@ -180,15 +183,20 @@ def archiv():
     # Zahlungen erst nach den Buchungen, damit es etwas zum Zuordnen gibt. Das Journal hat die
     # genauen Zahlungsdaten aus Lexware; ist es dabei, braucht es die CSV-Listen nicht.
     if journale:
+        belege = BelegExport([roh for _, roh in belegexporte])
         ergebnisse += [
-            (name, uebernehme_journal(roh, current_user.id, pruefen, bekannt))
+            (name, uebernehme_journal(roh, current_user.id, pruefen, bekannt, belege))
             for name, roh in journale
         ]
         ergebnisse += [(name, NichtGebraucht()) for name, _ in listen]
+        ergebnisse += [(name, NichtGebraucht("belegexport")) for name, _ in belegexporte]
     else:
         ergebnisse += [
             (name, uebernehme_zahlungen(roh, current_user.id, pruefen, bekannt))
             for name, roh in listen
+        ]
+        ergebnisse += [
+            (name, NichtGebraucht("belegexport_ohne_journal")) for name, _ in belegexporte
         ]
     if not pruefen:
         shutil.rmtree(pfad, ignore_errors=True)

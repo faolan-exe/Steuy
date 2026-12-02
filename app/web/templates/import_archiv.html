@@ -26,10 +26,15 @@
   <div class="karte-inhalt">
     {% if e.art == "nicht_gebraucht" %}
     <p class="hinweis">Nicht gebraucht: Die Zahlungen kommen aus dem Buchungsjournal, das ist genauer als diese Liste.</p>
+    {% elif e.art == "belegexport" %}
+    <p class="hinweis">Beleg-Export: Daraus nimmt steuy Rechnungsdatum und PDF für Rechnungen, die nur im Buchungsjournal stehen. Alle anderen PDFs stecken schon im Belegarchiv.</p>
+    {% elif e.art == "belegexport_ohne_journal" %}
+    <p class="hinweis">Beleg-Export: Wird nur zusammen mit dem Betriebsprüferexport gebraucht, die PDFs stecken schon im Belegarchiv.</p>
     {% elif e.art == "journal" %}
     <p><strong>{{ e.erfasst }}</strong> {{ "Zahlungen erfasst" if fertig else "Zahlungen würden erfasst" }}, mit dem Buchungsdatum aus Lexware: Einnahmen {{ e.summen.get("einnahme", 0) | euro }}, Ausgaben {{ e.summen.get("ausgabe", 0) | euro }}.</p>
     {% if e.schon_erfasst %}<p>{{ e.schon_erfasst }} waren schon erfasst und wurden übersprungen.</p>{% endif %}
-    {% if e.vorjahr_angelegt %}<p>{{ e.vorjahr_angelegt | length }} Rechnungen stehen nicht im Belegarchiv (meist aus dem Vorjahr), wurden aber in diesem Zeitraum bezahlt. steuy {{ "hat sie" if fertig else "legt sie" }} aus dem Journal als Einnahme {{ "angelegt" if fertig else "an" }}, ohne PDF:</p><ul>{% for z in e.vorjahr_angelegt %}<li>{{ z }}</li>{% endfor %}</ul>{% endif %}
+    {% if e.vorjahr_angelegt %}<p>{{ e.vorjahr_angelegt | length }} Rechnungen stehen nicht im Belegarchiv (meist aus dem Vorjahr), wurden aber in diesem Zeitraum bezahlt. steuy {{ "hat sie" if fertig else "legt sie" }} aus dem Journal als Einnahme {{ "angelegt" if fertig else "an" }}:</p><ul>{% for z in e.vorjahr_angelegt %}<li>{{ z }}</li>{% endfor %}</ul>
+    {% if e.vorjahr_ohne_datum %}<p class="hinweis">Für {{ e.vorjahr_ohne_datum | join(", ") }} fehlt das Rechnungsdatum, dort steht das Zahlungsdatum. Lade den <em>Beleg-Export</em> (Belege zum Archivieren) desselben Zeitraums mit hoch, dann übernimmt steuy Datum und PDF.</p>{% endif %}{% endif %}
     {% if e.entwuerfe %}<p>{{ e.entwuerfe | length }} gehören zu Buchungsentwürfen. Beim Festschreiben („Zu prüfen“) das Zahlungsdatum gleich mit angeben:</p><ul>{% for z in e.entwuerfe %}<li>{{ z }}</li>{% endfor %}</ul>{% endif %}
     {% if e.ohne_treffer %}<p>{{ e.ohne_treffer | length }} ohne passende Buchung, bitte von Hand erfassen:</p><ul>{% for z in e.ohne_treffer %}<li>{{ z }}</li>{% endfor %}</ul>{% endif %}
     {% if e.probleme %}<p>Nicht übernommen:</p><ul>{% for p in e.probleme %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}

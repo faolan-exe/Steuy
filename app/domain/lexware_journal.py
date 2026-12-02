@@ -30,7 +30,6 @@ class JournalZahlung:
     datum: date  # Buchungsdatum der Zahlung
     betrag_cent: int
     belegnummer: str | None
-    belegdatum: date | None
     partner_konto: str
     partner: str | None
     zeile: int  # Zeile im Journal, für Meldungen
@@ -92,7 +91,7 @@ def lies_zahlungen(inhalt: bytes) -> tuple[list[JournalZahlung], list[str]]:
             for z in _lies_csv(archiv, KONTENPLAN)
         }
         zeilen = _lies_csv(archiv, JOURNAL)
-    pflicht = {"KONTO_NR", "GKTO_NR", "BU_DAT", "SOLL", "BELEG_NR", "BELEG_DAT", "KONTO_BEZ"}
+    pflicht = {"KONTO_NR", "GKTO_NR", "BU_DAT", "SOLL", "BELEG_NR", "KONTO_BEZ"}
     if zeilen and not pflicht <= set(zeilen[0]):
         raise JournalUngueltig("Das Journal hat nicht die erwarteten Spalten.")
 
@@ -128,7 +127,6 @@ def lies_zahlungen(inhalt: bytes) -> tuple[list[JournalZahlung], list[str]]:
             datum=datum,
             betrag_cent=abs(betrag),
             belegnummer=(z["BELEG_NR"] or "").strip() or None,
-            belegdatum=_datum(z["BELEG_DAT"]),
             partner_konto=partner_konto,
             partner=(partner or "").strip() or None,
             zeile=nr,
