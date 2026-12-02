@@ -149,12 +149,46 @@ def test_stornierter_entwurf_wird_nicht_uebernommen(admin, session):
     assert session.execute(select(Buchung)).first() is None
 
 
-def test_bewirtung_wird_entwurf_mit_anteil(admin, session):
+def test_bewirtung_wie_in_lexware_mit_anteil(admin, session):
     teile = [("47.25", "6640", "Bewirtungskosten"), ("20.25", "6644", "Nicht abzugsfähig")]
     ergebnis = importiere_archiv(archiv(beleg("B1", "67.50", teile=teile)), admin.id)
-    assert ergebnis.entwuerfe == 1
+    assert (ergebnis.festgeschrieben, ergebnis.entwuerfe) == (1, 0)
+    assert "Bewirtung, 70 %" in ergebnis.hinweise[0]
     buchung = session.execute(select(Buchung)).scalar_one()
     assert (buchung.betrag_cent, buchung.betrieblich_prozent) == (6750, 70)
+    assert buchung.kategorie.name == "Sonstige Ausgaben"
+
+
+def test_bewirtung_mit_krummem_anteil_bleibt_entwurf(admin, session):
+    teile = [("10.00", "6640", "Bewirtungskosten"), ("3.33", "6644", "Nicht abzugsfähig")]
+    ergebnis = importiere_archiv(archiv(beleg("B2", "13.33", teile=teile)), admin.id)
+    assert ergebnis.entwuerfe == 1
+
+
+def test_werkzeuge_wie_in_lexware_mit_hinweis_ueber_gwg_grenze(admin, session):
+    ergebnis = importiere_archiv(
+        archiv(beleg("W1", "120.00", konto="6845"), beleg("W2", "1200.00", konto="6845")),
+        admin.id,
+    )
+    assert ergebnis.festgeschrieben == 2
+    assert len(ergebnis.hinweise) == 1 and "W2" in ergebnis.hinweise[0]
+    assert "abgeschrieben" in ergebnis.hinweise[0]
+
+
+def test_zwei_lexware_belege_mit_derselben_pdf(admin, session):
+    """Lexware kann denselben Beleg zweimal führen (zwei Lieferanten, gleiche Nummer und PDF).
+    Beide kommen herein wie in Lexware, der zweite ohne PDF-Verknüpfung und mit Hinweis."""
+    erster = beleg("D1", "123.45", konto="5200", name="Muster Elektro")
+    zweiter = beleg("D1", "123.45", konto="5200", name="Muster Technik")
+    zweiter["g"], zweiter["pdf"] = "guid-zweiter", erster["pdf"]
+    ergebnis = importiere_archiv(archiv(erster, zweiter), admin.id)
+    assert ergebnis.festgeschrieben == 2
+    assert "doppelt gebucht" in ergebnis.hinweise[0]
+    buchungen = list(session.execute(select(Buchung).order_by(Buchung.id)).scalars())
+    assert [b.partner for b in buchungen] == ["Muster Elektro", "Muster Technik"]
+    assert buchungen[0].beleg_id and buchungen[1].beleg_id is None
+    # Wiederholt: nichts doppelt
+    assert importiere_archiv(archiv(erster, zweiter), admin.id).neu == 0
 
 
 def test_vorschau_speichert_nichts(admin, session):
@@ -391,3 +425,172 @@ def test_nach_dem_import_offene_jahre_und_nummernkreis(angemeldet, admin, sessio
     with pytest.raises(NummerSchonVergeben):  # nie rückwärts
         uebernimm_naechste_nummer(100, 4, admin.id)
     assert stand_nach_import().naechste_nummer is None  # danach kein Vorschlag mehr
+
+
+# ---------- Zahlungen aus dem Lexware-Journal (Betriebsprüferexport) ----------
+
+KONTENPLAN = (
+    '"KONTO_NR";"KONTO_BEZ";"KONTO_TYP";"KONTO_GRP";"KONTO_ART"\r\n'
+    '"1486";"Verrechnungskonto EÜR";"Aktiva";"Finanzkonto";"Bilanz"\r\n'
+    '"4185";"Erlöse";"Ertrag";"Einnahmen";"GuV"\r\n'
+    '"6837";"Lizenzen";"Aufwand";"Ausgaben";"GuV"\r\n'
+    '"10001";"Muster Cafe";"Aktiva";"Debitor";"Debitor"\r\n'
+    '"10002";"Muster Bar";"Aktiva";"Debitor";"Debitor"\r\n'
+    '"70001";"Muster Verlag";"Passiva";"Kreditor";"Kreditor"\r\n'
+)
+JOURNAL_KOPF = (
+    "BUCHUNG_ID;JOURNAL_NR;BUJA;KONTO_NR;KONTO_BEZ;BU_DAT;LEISTUNG_DAT;BELEG_DAT;FESTSCHR_DAT;"
+    "BELEG_NR;GKTO_NR;GKTO_BEZ;BU_TEXT;SOLL;HABEN;UST_SATZ;UST;VOST;UST_KTO;VOST_KTO;UST_ID;"
+    "ERSTELLER;EB_SCHL;BELEGVERZEICHNIS;BELEGVERLINKUNG;WAEHRUNG\r\n"
+)
+NAMEN = {
+    "1486": "Verrechnungskonto EÜR",
+    "4185": "Erlöse",
+    "6837": "Lizenzen",
+    "10001": "Muster Cafe",
+    "10002": "Muster Bar",
+    "70001": "Muster Verlag",
+}
+
+
+def journal(*buchungen):
+    """buchungen: (Soll-Konto, Haben-Konto, Betrag, Buchungsdatum, Belegdatum, Belegnummer)"""
+    zeilen = [
+        f'"x{i}";"{i}";"2025";"{soll}";"{NAMEN[soll]}";"{bu}";"";"{bel}";"";"{nr}";"{haben}";'
+        f'"{NAMEN[haben]}";"Text";"{betrag}";"{betrag}";"";"";"";"";"";"";"Test";"";"";"";"EUR"'
+        for i, (soll, haben, betrag, bu, bel, nr) in enumerate(buchungen, start=1)
+    ]
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w") as z:
+        z.writestr("Export_Kontenplan.csv", KONTENPLAN.encode("utf-8-sig"))
+        z.writestr(
+            "Export_Journal.csv", (JOURNAL_KOPF + "\r\n".join(zeilen) + "\r\n").encode("utf-8-sig")
+        )
+        z.writestr("index.xml", "<DataSet/>")
+    return puffer.getvalue()
+
+
+def _zahlungen(session):
+    from app.models import Zahlung
+
+    return sorted(
+        (z.buchung.belegnummer, f"{z.datum:%d.%m.%Y}", z.betrag_cent)
+        for z in session.execute(select(Zahlung).where(Zahlung.buchung_id.is_not(None))).scalars()
+    )
+
+
+def test_journal_lesen_mit_storno_einer_zahlung():
+    from app.domain.lexware_journal import ist_journal, lies_zahlungen
+
+    daten = journal(
+        ("10001", "4185", "50,00", "01.03.2025", "01.03.2025", "A2"),  # Rechnung, keine Zahlung
+        ("1486", "10001", "50,00", "10.03.2025", "10.03.2025", "A2"),
+        ("1486", "10001", "30,00", "11.03.2025", "11.03.2025", "A9"),
+        ("1486", "10001", "-30,00", "12.03.2025", "11.03.2025", "A9"),  # storniert
+        ("70001", "1486", "1.119,00", "05.03.2025", "05.03.2025", "A1"),
+        ("10001", "1486", "5,00", "06.03.2025", "06.03.2025", "A2"),  # Rückzahlung
+    )
+    assert ist_journal(daten) and not ist_journal(archiv(beleg("A1", "1.00")))
+    zahlungen, probleme = lies_zahlungen(daten)
+    assert [(z.art, z.belegnummer, z.betrag_cent, f"{z.datum:%d.%m.}") for z in zahlungen] == [
+        ("einnahme", "A2", 5000, "10.03."),
+        ("ausgabe", "A1", 111900, "05.03."),
+    ]
+    assert len(probleme) == 1 and "Rückzahlung" in probleme[0]
+
+
+def test_zahlungen_aus_dem_journal_bis_auf_den_cent(admin, session):
+    """Teilzahlungen, abweichende Schreibweise der Nummer, zwei Belege mit gleicher Nummer und eine
+    bezahlte Rechnung aus dem Vorjahr: Die Summen müssen genau stimmen."""
+    from app.services.archivimport import uebernehme_journal
+    from app.services.euer import berechne
+
+    teile = [("14.07", "6640", "Bewirtungskosten"), ("6.03", "6644", "Nicht abzugsfähig")]
+    belege = archiv(
+        beleg("A1", "119.00"),
+        beleg("4711/Seite-1", "88.00", konto="5200"),
+        beleg("B1", "20.10", teile=teile),
+        beleg("A2", "50.00", art="einnahme", konto="4185", name="Muster Cafe", datum="2025-03-01"),
+        beleg("A3", "12.34"),  # bleibt offen wie in Lexware
+    )
+    zahlungen = journal(
+        ("70001", "1486", "119,00", "05.03.2025", "05.03.2025", "A1"),
+        ("70001", "1486", "88,00", "29.07.2025", "29.07.2025", "4711/Seite 1"),
+        ("70001", "1486", "10,05", "29.07.2025", "29.07.2025", "B1"),
+        ("70001", "1486", "10,05", "30.07.2025", "30.07.2025", "B1"),
+        ("1486", "10001", "50,00", "10.03.2025", "10.03.2025", "A2"),
+        ("1486", "10002", "199,00", "08.01.2025", "18.12.2024", "RE0042"),  # Vorjahr
+    )
+    bekannt: set = set()
+    importiere_archiv(belege, admin.id, pruefen=True, bekannt=bekannt)
+    vorschau = uebernehme_journal(zahlungen, admin.id, pruefen=True, bekannt=bekannt)
+    assert (vorschau.erfasst, vorschau.ohne_treffer) == (6, [])
+    assert _zahlungen(session) == []
+
+    bekannt = set()
+    importiere_archiv(belege, admin.id, bekannt=bekannt)
+    ergebnis = uebernehme_journal(zahlungen, admin.id, bekannt=bekannt)
+    assert (ergebnis.erfasst, ergebnis.ohne_treffer, ergebnis.probleme) == (6, [], [])
+    assert ergebnis.vorjahr_angelegt == ["RE0042 (199,00 €)"]
+    assert ergebnis.summen == {"einnahme": 24900, "ausgabe": 22710}
+    assert _zahlungen(session) == [
+        ("4711/Seite-1", "29.07.2025", 8800),
+        ("A1", "05.03.2025", 11900),
+        ("A2", "10.03.2025", 5000),
+        ("B1", "29.07.2025", 1005),
+        ("B1", "30.07.2025", 1005),
+        ("RE0042", "08.01.2025", 19900),
+    ]
+    vorjahr = session.execute(select(Buchung).where(Buchung.belegnummer == "RE0042")).scalar_one()
+    assert (vorjahr.art, f"{vorjahr.belegdatum:%d.%m.%Y}", vorjahr.zahlstatus) == (
+        "einnahme",
+        "18.12.2024",
+        "bezahlt",
+    )
+    assert vorjahr.kategorie.name == "Umsatzerlöse" and vorjahr.partner == "Muster Bar"
+    # EÜR: Bewirtung mit 70 % über beide Teilzahlungen genau 14,07 € (nicht 7,04 + 7,04)
+    euer = berechne(2025)
+    assert euer.summe_einnahmen == 24900
+    assert euer.summe_ausgaben == 11900 + 8800 + 1407
+
+    # Wiederholung: nichts doppelt
+    nochmal = uebernehme_journal(zahlungen, admin.id)
+    assert (nochmal.erfasst, nochmal.schon_erfasst, nochmal.vorjahr_angelegt) == (0, 6, [])
+    assert len(_zahlungen(session)) == 6
+
+
+def test_journal_zahlung_zu_entwurf_und_ohne_beleg(admin, session):
+    from app.services.archivimport import uebernehme_journal
+
+    importiere_archiv(archiv(beleg("E1", "10.00", konto="9999")), admin.id)
+    ergebnis = uebernehme_journal(
+        journal(
+            ("70001", "1486", "10,00", "05.03.2025", "05.03.2025", "E1"),
+            ("70001", "1486", "99,00", "06.03.2025", "06.03.2025", "X1"),
+        ),
+        admin.id,
+    )
+    assert ergebnis.erfasst == 0
+    assert ergebnis.entwuerfe == ["05.03.2025 E1"]
+    assert "X1" in ergebnis.ohne_treffer[0]
+
+
+def test_oberflaeche_journal_ersetzt_die_listen(angemeldet, session):
+    daten = {
+        "dateien": [
+            (io.BytesIO(archiv(beleg("A1", "119.00"))), "DATEV-Export.zip"),
+            (
+                io.BytesIO(journal(("70001", "1486", "119,00", "05.03.2025", "05.03.2025", "A1"))),
+                "Betriebsprueferexport.zip",
+            ),
+            (io.BytesIO(liste(("01.03.2025", "A1", "119,00", "01.04.2025"))), "CSV-Export.zip"),
+        ]
+    }
+    seite = angemeldet.post(
+        "/import/archiv", data=daten, content_type="multipart/form-data"
+    ).get_data(as_text=True)
+    assert "Buchungsjournal" in seite and "<strong>1</strong> Zahlungen würden erfasst" in seite
+    assert "Nicht gebraucht" in seite
+    token = seite.split('name="token" value="')[1].split('"')[0]
+    angemeldet.post("/import/archiv", data={"token": token, "aktion": "importieren"})
+    assert _zahlungen(session) == [("A1", "05.03.2025", 11900)]

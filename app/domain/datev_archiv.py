@@ -22,7 +22,9 @@ MAX_PDF = 20 * 1024 * 1024
 ARTEN = {"accountsReceivableLedger": "einnahme", "accountsPayableLedger": "ausgabe"}
 
 # Lexware-Kontonummer (SKR) → Kategorie in steuy. Was hier fehlt, wird als Entwurf angelegt und
-# erscheint unter „Zu prüfen“. Fachliche Zuordnungen (Bewirtung, Anschaffungen) rät steuy nicht.
+# erscheint unter „Zu prüfen“. Übernommen wird, wie in Lexware gebucht wurde (Philipp, 02.12.2026:
+# der Umzug soll bis auf den Cent dieselbe EÜR ergeben). Was fachlich zu prüfen ist (Anschaffungen
+# über der GWG-Grenze, Bewirtung), meldet der Import als Hinweis.
 KATEGORIE_NACH_KONTO = {
     "4184": "Umsatzerlöse",
     "4185": "Umsatzerlöse",
@@ -36,7 +38,10 @@ KATEGORIE_NACH_KONTO = {
     "6680": "Reisekosten",
     "6300": "Sonstige Ausgaben",
     "6825": "Sonstige Ausgaben",
+    # Werkzeuge und Kleingeräte: in Lexware sofort als Ausgabe gebucht
+    "6845": "Sonstige Ausgaben",
 }
+BEWIRTUNG_KATEGORIE = "Sonstige Ausgaben"
 BEWIRTUNG = "6640"
 BEWIRTUNG_NICHT_ABZUGSFAEHIG = "6644"
 

@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.domain.buchung import anteile_je_zahlung
 from app.extensions import db
 
 
@@ -124,6 +125,13 @@ class Buchung(db.Model):
     zahlungen: Mapped[list["Zahlung"]] = relationship(  # noqa: F821
         back_populates="buchung", order_by="Zahlung.id", lazy="selectin"
     )
+
+    def betrieblicher_betrag(self, zahlung) -> int:
+        """Betrieblicher Anteil einer Zahlung, über alle Zahlungen des Belegs ohne Rundungsrest
+        (docs/domain/euer.md)."""
+        reihe = sorted(self.zahlungen, key=lambda z: (z.datum, z.id))
+        anteile = anteile_je_zahlung([z.betrag_cent for z in reihe], self.betrieblich_prozent)
+        return anteile[next(i for i, z in enumerate(reihe) if z.id == zahlung.id)]
 
     @property
     def ist_entwurf(self) -> bool:

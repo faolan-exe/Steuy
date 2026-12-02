@@ -7,7 +7,7 @@ EÜR zählt erst die Zahlung (Zuflussprinzip), die erfasst der Nutzer danach sel
 import io
 import re
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 
 from app.domain.csvimport import CsvUngueltig, lies
 from app.domain.datev_archiv import (
+    BEWIRTUNG_KATEGORIE,
     KATEGORIE_NACH_KONTO,
     ArchivUngueltig,
     Eintrag,
@@ -22,7 +23,13 @@ from app.domain.datev_archiv import (
     ist_bewirtung,
     lies_archiv,
 )
-from app.domain.geld import GeldFormatFehler, euro_zu_cent
+from app.domain.geld import GeldFormatFehler, cent_zu_euro, euro_zu_cent
+from app.domain.lexware_journal import (
+    JournalUngueltig,
+    JournalZahlung,
+    lies_zahlungen,
+    normalisiere_nummer,
+)
 from app.domain.zahlung import ZahlungUngueltig
 from app.extensions import db
 from app.models import Beleg, Buchung, Kategorie, Kontakt
@@ -50,6 +57,7 @@ class Ergebnis:
     gutschriften: list[str] = field(default_factory=list)
     probleme: list[str] = field(default_factory=list)
     entwurf_gruende: dict[str, int] = field(default_factory=dict)
+    hinweise: list[str] = field(default_factory=list)
 
     @property
     def neu(self) -> int:
@@ -109,15 +117,16 @@ def _rolle_ergaenzen(kontakt: Kontakt, e: Eintrag) -> None:
     _vergib_nummern(kontakt)
 
 
-def _schon_gebucht(e: Eintrag) -> bool:
-    abfrage = select(Buchung.id).where(
+def _anzahl_gebucht(e: Eintrag) -> int:
+    abfrage = select(func.count(Buchung.id)).where(
         Buchung.art == e.art,
         Buchung.belegdatum == e.datum,
         Buchung.betrag_cent == e.gesamt_cent,
         Buchung.belegnummer.is_not_distinct_from(e.rechnungsnr),
+        Buchung.partner.is_not_distinct_from(e.partner),
         Buchung.storno_von_id.is_(None),
     )
-    return db.session.execute(abfrage).first() is not None
+    return db.session.execute(abfrage).scalar_one()
 
 
 def _buchung_zum_storno(e: Eintrag) -> tuple[Buchung | None, bool]:
@@ -157,6 +166,9 @@ def importiere_archiv(
     ergebnis.probleme.extend(probleme)
     bekannt = bekannt if bekannt is not None else set()
     kategorien = _kategorien()
+    # Lexware kann zwei Belege mit gleichen Daten haben (z. B. dieselbe Rechnung zweimal gebucht
+    # und zweimal bezahlt). Unterschieden werden sie an der Beleg-ID (guid), nicht an den Daten.
+    vorkommen: Counter = Counter()
 
     stornos = {
         ("positiv", e.art, e.rechnungsnr, e.partner, -e.gesamt_cent)
@@ -165,10 +177,10 @@ def importiere_archiv(
     }
     # Erst die Rechnungen, dann ihre Stornos: so findet jeder Storno sein Original.
     for e in sorted(eintraege, key=lambda x: x.gesamt_cent < 0):
-        if e.schluessel in bekannt:
+        if ("guid", e.guid) in bekannt:
             ergebnis.uebersprungen.append(f"{_bezeichnung(e)}: kommt in den Dateien doppelt vor")
             continue
-        bekannt.add(e.schluessel)
+        bekannt.add(("guid", e.guid))
         if e.gesamt_cent < 0:
             gegen = ("positiv", e.art, e.rechnungsnr, e.partner, -e.gesamt_cent)
             if ("ausgeglichen", *gegen) in bekannt:
@@ -194,17 +206,19 @@ def importiere_archiv(
         if e.gesamt_cent == 0:
             ergebnis.gutschriften.append(_bezeichnung(e))
             continue
-        if e.pdf:
-            datei = ("datei", _sha(e.pdf))
-            schon = (
-                datei in bekannt
-                or db.session.execute(select(Beleg.id).where(Beleg.sha256 == datei[1])).first()
-            )
-            if schon:
-                ergebnis.uebersprungen.append(f"{_bezeichnung(e)}: dieselbe Datei gibt es schon")
-                continue
-        if _schon_gebucht(e):
+        vorkommen[e.schluessel] += 1
+        if _anzahl_gebucht(e) >= vorkommen[e.schluessel]:
             ergebnis.uebersprungen.append(f"{_bezeichnung(e)}: ist schon gebucht")
+            continue
+        # Dieselbe PDF bei einem zweiten Lexware-Beleg dieses Laufs: Beleg teilen. Liegt die Datei
+        # schon von früher in steuy, gehört sie zu einer anderen Buchung: nicht doppelt buchen.
+        datei_im_lauf = bool(e.pdf) and ("datei", _sha(e.pdf)) in bekannt
+        if (
+            e.pdf
+            and not datei_im_lauf
+            and db.session.execute(select(Beleg.id).where(Beleg.sha256 == _sha(e.pdf))).first()
+        ):
+            ergebnis.uebersprungen.append(f"{_bezeichnung(e)}: dieselbe Datei gibt es schon")
             continue
 
         kategorie, grund = _kategorie_fuer(e, kategorien)
@@ -221,11 +235,18 @@ def importiere_archiv(
             prozent = bewirtung_prozent(e) or 100
         if grund:
             ergebnis.entwurf_gruende[grund] = ergebnis.entwurf_gruende.get(grund, 0) + 1
+        elif hinweis := _hinweis_fuer(e, prozent):
+            ergebnis.hinweise.append(f"{_bezeichnung(e)}: {hinweis}")
 
         if e.pdf:
             bekannt.add(("datei", _sha(e.pdf)))
 
         if pruefen:
+            if datei_im_lauf:
+                ergebnis.hinweise.append(
+                    f"{_bezeichnung(e)}: dieselbe PDF wie ein anderer Lexware-Beleg, beide "
+                    "übernommen wie in Lexware. Bitte prüfen, ob doppelt gebucht wurde."
+                )
             if (
                 e.partner
                 and not _finde_kontakt(e)
@@ -237,8 +258,10 @@ def importiere_archiv(
                 ergebnis.festgeschrieben += 1
                 bekannt.add(("positiv", e.art, e.rechnungsnr, e.partner, e.gesamt_cent))
                 bekannt.add(("eintrag", e.art, e.rechnungsnr, e.datum, e.gesamt_cent))
+                bekannt.add(("geplant", e.guid, e.art, e.rechnungsnr, e.partner, e.gesamt_cent))
             else:
                 ergebnis.entwuerfe += 1
+                bekannt.add(("geplant_entwurf", e.guid, e.art, e.rechnungsnr))
             continue
 
         try:
@@ -249,7 +272,18 @@ def importiere_archiv(
             elif kontakt is not None:
                 _rolle_ergaenzen(kontakt, e)
             beleg_id = None
-            if e.pdf:
+            beschreibung = e.info
+            if datei_im_lauf:
+                # Ein Beleg trägt in steuy nur eine Buchung. Die zweite Lexware-Buchung mit
+                # derselben PDF kommt ohne Verknüpfung herein und wird zum Prüfen gemeldet.
+                beschreibung = " ".join(
+                    filter(None, [e.info, "In Lexware mit derselben PDF wie ein anderer Beleg."])
+                )
+                ergebnis.hinweise.append(
+                    f"{_bezeichnung(e)}: dieselbe PDF wie ein anderer Lexware-Beleg, beide "
+                    "übernommen wie in Lexware. Bitte prüfen, ob doppelt gebucht wurde."
+                )
+            elif e.pdf:
                 try:
                     beleg_id = lade_hoch(e.pdf_name or "beleg.pdf", e.pdf, nutzer_id).id
                 except BelegVorhanden:
@@ -269,7 +303,7 @@ def importiere_archiv(
                 kontakt_id=kontakt.id if kontakt else None,
                 partner=e.partner,
                 belegnummer=e.rechnungsnr,
-                beschreibung=e.info,
+                beschreibung=beschreibung,
                 beleg_id=beleg_id,
             )
             buchung = lege_entwurf_an(daten, nutzer_id)
@@ -308,7 +342,11 @@ def _sha(inhalt: bytes) -> str:
 def _kategorie_fuer(e: Eintrag, kategorien: dict[str, Kategorie]) -> tuple[Kategorie | None, str]:
     """Kategorie und, falls keine gefunden wird, der Grund für den Entwurf."""
     if ist_bewirtung(e):
-        return None, "Bewirtung (bitte Kategorie und Anteil prüfen)"
+        # Wie in Lexware: abzugsfähiger Teil als betrieblicher Anteil. Geht er nicht ganzzahlig
+        # auf, lässt er sich in steuy nicht abbilden.
+        if bewirtung_prozent(e) is None:
+            return None, "Bewirtung (Anteil nicht in ganzen Prozent, bitte prüfen)"
+        return kategorien.get(BEWIRTUNG_KATEGORIE), ""
     if len(e.posten) > 1:
         return None, "Mehrere Konten in einem Beleg"
     name = KATEGORIE_NACH_KONTO.get(e.konto)
@@ -316,6 +354,224 @@ def _kategorie_fuer(e: Eintrag, kategorien: dict[str, Kategorie]) -> tuple[Kateg
     if kategorie is None or kategorie.art != e.art:
         return None, f"Konto {e.konto} {e.kontoname}".strip()
     return kategorie, ""
+
+
+def _hinweis_fuer(e: Eintrag, prozent: int) -> str | None:
+    """Was nach dem Umzug fachlich zu prüfen ist, obwohl es wie in Lexware übernommen wird."""
+    if ist_bewirtung(e):
+        return (
+            f"Bewirtung, {prozent} % als Betriebsausgabe übernommen wie in Lexware "
+            "(eine eigene Zeile für Bewirtung gibt es in steuy noch nicht)"
+        )
+    from app.domain.afa import gwg_grenze_brutto
+    from app.services.anlagen import REGELSTEUERSATZ, gwg_grenze_netto
+
+    grenze = gwg_grenze_brutto(gwg_grenze_netto(e.datum.year), REGELSTEUERSATZ)
+    if e.art == "ausgabe" and e.konto == "6845" and e.gesamt_cent > grenze:
+        return (
+            f"Anschaffung über {cent_zu_euro(grenze)}, in Lexware sofort als Ausgabe gebucht. "
+            "Bitte prüfen, ob sie abgeschrieben werden muss."
+        )
+    return None
+
+
+# ---------- Zahlungen aus dem Lexware-Journal (Betriebsprüferexport) ----------
+
+
+@dataclass
+class JournalErgebnis:
+    art: str = "journal"
+    erfasst: int = 0
+    vorjahr_angelegt: list[str] = field(default_factory=list)
+    schon_erfasst: int = 0
+    entwuerfe: list[str] = field(default_factory=list)
+    ohne_treffer: list[str] = field(default_factory=list)
+    probleme: list[str] = field(default_factory=list)
+    summen: dict[str, int] = field(default_factory=dict)  # Art -> Summe der Zahlungen
+
+
+@dataclass
+class NichtGebraucht:
+    """Eine CSV-Liste, die neben dem Journal nicht gebraucht wird."""
+
+    art: str = "nicht_gebraucht"
+
+
+@dataclass
+class _Ziel:
+    buchung: Buchung | None  # None: wird im selben Lauf erst angelegt (Vorschau)
+    partner: str | None
+    offen_cent: int
+
+
+def _ziele(art: str, bekannt: set, pruefen: bool) -> tuple[dict, set]:
+    """Offene Buchungen je Belegnummer (normalisiert) und die Nummern der Entwürfe."""
+    ziele: dict[str, list[_Ziel]] = defaultdict(list)
+    entwuerfe: set[str] = set()
+    for b in db.session.execute(
+        select(Buchung)
+        .where(Buchung.art == art, Buchung.storno_von_id.is_(None))
+        .order_by(Buchung.belegdatum, Buchung.id)
+    ).scalars():
+        nummer = normalisiere_nummer(b.belegnummer)
+        if b.ist_entwurf:
+            entwuerfe.add(nummer)
+        elif b.zahlstatus != "storniert":
+            ziele[nummer].append(_Ziel(b, b.partner, b.offen_cent))
+    if pruefen:
+        for merker in bekannt:
+            if merker[0] == "geplant" and merker[2] == art:
+                ziele[normalisiere_nummer(merker[3])].append(_Ziel(None, merker[4], merker[5]))
+            elif merker[0] == "geplant_entwurf" and merker[2] == art:
+                entwuerfe.add(normalisiere_nummer(merker[3]))
+    return ziele, entwuerfe
+
+
+def _passend(z: JournalZahlung, kandidaten: list[_Ziel]) -> _Ziel | None:
+    """Zuerst der Beleg desselben Partners, der genau diesen Betrag offen hat, dann einer, bei dem
+    der Betrag noch hineinpasst (Teilzahlungen)."""
+    name = (z.partner or "").lower()
+    for bedingung in (
+        lambda k: k.offen_cent == z.betrag_cent and (k.partner or "").lower() == name,
+        lambda k: k.offen_cent == z.betrag_cent,
+        lambda k: k.offen_cent >= z.betrag_cent and (k.partner or "").lower() == name,
+        lambda k: k.offen_cent >= z.betrag_cent,
+    ):
+        treffer = next((k for k in kandidaten if bedingung(k)), None)
+        if treffer:
+            return treffer
+    return None
+
+
+def _schon_erfasst(z: JournalZahlung, kandidaten: list[_Ziel]) -> bool:
+    return any(
+        zahlung.datum == z.datum and zahlung.betrag_cent == z.betrag_cent
+        for k in kandidaten
+        if k.buchung is not None
+        for zahlung in k.buchung.zahlungen
+    )
+
+
+def _vorjahresrechnung(z: JournalZahlung, nutzer_id: int) -> Buchung:
+    """Zahlung auf eine Rechnung, die nicht im Archiv steht (meist aus dem Vorjahr): Einnahme
+    mit den Angaben aus dem Journal anlegen, damit die Zahlung in die EÜR kommt."""
+    eintrag = Eintrag(
+        guid=f"journal-{z.zeile}",
+        art="einnahme",
+        datum=z.belegdatum or z.datum,
+        faellig=None,
+        rechnungsnr=z.belegnummer,
+        partner_nr=int(z.partner_konto) if z.partner_konto.isdigit() else None,
+        partner=z.partner,
+        ort=None,
+        ust_idnr=None,
+        info="Rechnung aus Lexware, nur aus dem Buchungsjournal übernommen (ohne PDF)",
+    )
+    kontakt = _finde_kontakt(eintrag)
+    if eintrag.partner and kontakt is None:
+        kontakt = _lege_kontakt_an(eintrag)
+    elif kontakt is not None:
+        _rolle_ergaenzen(kontakt, eintrag)
+    buchung = lege_entwurf_an(
+        Buchungsdaten(
+            art="einnahme",
+            belegdatum=eintrag.datum,
+            betrag_cent=z.betrag_cent,
+            kategorie_id=_kategorien()["Umsatzerlöse"].id,
+            betrieblich_prozent=100,
+            kontakt_id=kontakt.id if kontakt else None,
+            partner=z.partner,
+            belegnummer=z.belegnummer,
+            beschreibung=eintrag.info,
+            beleg_id=None,
+        ),
+        nutzer_id,
+    )
+    festschreiben(buchung, nutzer_id)
+    return buchung
+
+
+def uebernehme_journal(
+    inhalt: bytes, nutzer_id: int, pruefen: bool = False, bekannt: set | None = None
+) -> JournalErgebnis:
+    """Trägt die Zahlungen aus dem Lexware-Journal bei den übernommenen Buchungen ein, mit dem
+    Buchungsdatum aus Lexware. So ergibt die EÜR dieselben Beträge wie in Lexware.
+
+    Zugeordnet wird über Art und Belegnummer, bei mehreren Belegen mit derselben Nummer über
+    Partner und offenen Betrag. Einnahmen ohne Beleg im Archiv (Rechnung aus dem Vorjahr) legt der
+    Import aus dem Journal an. Schon erfasste Zahlungen (gleicher Tag, gleicher Betrag) werden
+    übersprungen, so lässt sich der Import wiederholen."""
+    ergebnis = JournalErgebnis()
+    try:
+        zahlungen, probleme = lies_zahlungen(inhalt)
+    except JournalUngueltig as fehler:
+        ergebnis.probleme.append(str(fehler))
+        return ergebnis
+    ergebnis.probleme.extend(probleme)
+    bekannt = bekannt if bekannt is not None else set()
+    ziele = {art: _ziele(art, bekannt, pruefen) for art in ("einnahme", "ausgabe")}
+    summen: Counter = Counter()
+
+    for z in sorted(zahlungen, key=lambda x: (x.datum, x.zeile)):
+        offene, entwuerfe = ziele[z.art]
+        nummer = normalisiere_nummer(z.belegnummer)
+        kandidaten = offene.get(nummer, []) if nummer else []
+        if _schon_erfasst(z, kandidaten):
+            ergebnis.schon_erfasst += 1
+            continue
+        ziel = _passend(z, kandidaten)
+        try:
+            if ziel is None and nummer in entwuerfe:
+                ergebnis.entwuerfe.append(z.bezeichnung)
+                continue
+            if ziel is None and z.art == "einnahme" and not kandidaten:
+                ergebnis.vorjahr_angelegt.append(
+                    f"{z.belegnummer or 'ohne Nummer'} ({cent_zu_euro(z.betrag_cent)})"
+                )
+                if not pruefen:
+                    buchung = _vorjahresrechnung(z, nutzer_id)
+                    ziel = _Ziel(buchung, buchung.partner, buchung.offen_cent)
+                    offene[nummer].append(ziel)
+                else:
+                    summen[z.art] += z.betrag_cent
+                    ergebnis.erfasst += 1
+                    continue
+            if ziel is None:
+                ergebnis.ohne_treffer.append(
+                    f"{z.bezeichnung} über {cent_zu_euro(z.betrag_cent)} "
+                    "(keine offene Buchung mit dieser Nummer und diesem Betrag)"
+                )
+                continue
+            if not pruefen:
+                erfasse_zahlung(
+                    ziel.buchung,
+                    datum=z.datum,
+                    betrag_cent=z.betrag_cent,
+                    zahlungsart="sonstige",
+                    notiz="Zahlung aus dem Lexware-Buchungsjournal",
+                    nutzer_id=nutzer_id,
+                )
+            ziel.offen_cent -= z.betrag_cent
+            summen[z.art] += z.betrag_cent
+            ergebnis.erfasst += 1
+        except (ZahlungUngueltig, BuchungUngueltig, ValueError) as fehler:
+            db.session.rollback()
+            ergebnis.probleme.append(f"{z.bezeichnung}: {fehler}")
+
+    ergebnis.summen = dict(summen)
+    if not pruefen:
+        protokolliere(
+            "zahlungen_aus_journal",
+            nutzer_id=nutzer_id,
+            objekt_typ="import",
+            details={
+                "erfasst": ergebnis.erfasst,
+                "vorjahr_angelegt": len(ergebnis.vorjahr_angelegt),
+                "ohne_treffer": len(ergebnis.ohne_treffer),
+            },
+        )
+        db.session.commit()
+    return ergebnis
 
 
 # ---------- Zahlungsdaten aus den Lexware-Listen (CSV) ----------

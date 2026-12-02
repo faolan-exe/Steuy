@@ -19,11 +19,14 @@ from flask import (
 from flask_login import current_user
 
 from app.domain.csvimport import FELDER, PFLICHT, CsvUngueltig, lies, vorschlag
+from app.domain.lexware_journal import ist_journal
 from app.domain.rollen import Recht
 from app.services.archivimport import (
+    NichtGebraucht,
     importiere_archiv,
     ist_zahlungsliste,
     stand_nach_import,
+    uebernehme_journal,
     uebernehme_zahlungen,
     zahlungslisten_im_zip,
 )
@@ -159,11 +162,13 @@ def archiv():
             (pfad / f"{nr:03d}.name").write_text(datei.filename[:200], encoding="utf-8")
     pruefen = request.form.get("aktion") != "importieren"
     bekannt: set = set()
-    archive, listen = [], []
+    archive, listen, journale = [], [], []
     for zip_datei in sorted(pfad.glob("*.zip")):
         name = zip_datei.with_suffix(".name").read_text(encoding="utf-8")
         roh = zip_datei.read_bytes()
-        if ist_zahlungsliste(roh):
+        if ist_journal(roh):
+            journale.append((name, roh))
+        elif ist_zahlungsliste(roh):
             listen.append((name, roh))
         elif enthalten := zahlungslisten_im_zip(roh):
             listen.extend((name, daten) for daten in enthalten)
@@ -172,10 +177,19 @@ def archiv():
     ergebnisse = [
         (name, importiere_archiv(roh, current_user.id, pruefen, bekannt)) for name, roh in archive
     ]
-    # Zahlungen erst nach den Buchungen, damit es etwas zum Zuordnen gibt
-    ergebnisse += [
-        (name, uebernehme_zahlungen(roh, current_user.id, pruefen, bekannt)) for name, roh in listen
-    ]
+    # Zahlungen erst nach den Buchungen, damit es etwas zum Zuordnen gibt. Das Journal hat die
+    # genauen Zahlungsdaten aus Lexware; ist es dabei, braucht es die CSV-Listen nicht.
+    if journale:
+        ergebnisse += [
+            (name, uebernehme_journal(roh, current_user.id, pruefen, bekannt))
+            for name, roh in journale
+        ]
+        ergebnisse += [(name, NichtGebraucht()) for name, _ in listen]
+    else:
+        ergebnisse += [
+            (name, uebernehme_zahlungen(roh, current_user.id, pruefen, bekannt))
+            for name, roh in listen
+        ]
     if not pruefen:
         shutil.rmtree(pfad, ignore_errors=True)
     return render_template(

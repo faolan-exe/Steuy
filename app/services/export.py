@@ -10,7 +10,6 @@ from datetime import date, datetime
 
 from sqlalchemy import extract, inspect, or_, select
 
-from app.domain.buchung import betrieblicher_anteil
 from app.domain.datev import Kopf, buchungsstapel, pruefe_kopf
 from app.domain.datev import Posten as DatevPosten
 from app.domain.geld import cent_zu_euro
@@ -265,7 +264,7 @@ def steuerberater_zip(jahr: int, nutzer_id: int) -> tempfile.SpooledTemporaryFil
                     b.kategorie.name if b.kategorie else "",
                     _betrag(z.betrag_cent),
                     str(b.betrieblich_prozent),
-                    _betrag(betrieblicher_anteil(z.betrag_cent, b.betrieblich_prozent)),
+                    _betrag(b.betrieblicher_betrag(z)),
                     ZAHLUNGSARTEN.get(z.zahlungsart, z.zahlungsart),
                     datei_name,
                 ]

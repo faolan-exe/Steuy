@@ -2,7 +2,6 @@
 
 from sqlalchemy import extract, func, select
 
-from app.domain.buchung import betrieblicher_anteil
 from app.domain.euer import OHNE_ZUORDNUNG, Ergebnis, Posten, Summenzeilen, verteile
 from app.extensions import db
 from app.models import EuerSummen, EuerZeile, EuerZuordnung, Zahlung
@@ -89,7 +88,7 @@ def berechne(jahr: int) -> Ergebnis:
                 b.art,
                 z.datum,
                 text,
-                betrieblicher_anteil(z.betrag_cent, b.betrieblich_prozent),
+                b.betrieblicher_betrag(z),
             )
         )
     for eintrag in verzeichnis(jahr):

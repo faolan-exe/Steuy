@@ -11,3 +11,18 @@ def betrieblicher_anteil(betrag_cent: int, prozent: int) -> int:
     if 2 * rest >= 100:
         ganz += 1
     return vorzeichen * ganz
+
+
+def anteile_je_zahlung(betraege: list[int], prozent: int) -> list[int]:
+    """Betrieblicher Anteil je Zahlung eines Belegs, in Zahlungsreihenfolge.
+
+    Gerundet wird auf die bis dahin gezahlte Summe, nicht je Zahlung. So ergeben Teilzahlungen
+    zusammen genau den Anteil am Gesamtbetrag: 70 % von 10,05 € + 10,05 € sind 14,07 €, nicht
+    7,04 € + 7,04 € = 14,08 €."""
+    anteile, summe, bisher = [], 0, 0
+    for betrag in betraege:
+        summe += betrag
+        jetzt = betrieblicher_anteil(summe, prozent)
+        anteile.append(jetzt - bisher)
+        bisher = jetzt
+    return anteile

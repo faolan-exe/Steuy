@@ -30,22 +30,24 @@
         <tbody>
           <tr><td>1</td><td><strong>Anwenderdaten</strong>: Kontakte (Link unten auf der Export-Seite)</td><td>Kunden und Lieferanten mit Adresse, E-Mail und Nummer (<em>Kontakte importieren</em>)</td></tr>
           <tr><td>2</td><td><strong>Belege/Belegbilder mit Buchungsvorschlag (DATEV-Format)</strong>, Datei <code>DATEV-Export_Belegbilder_mit_Belegdaten_….zip</code></td><td>Alle Rechnungen und Eingangsbelege mit PDF als Buchungen, Stornos werden erkannt (<em>Belegarchiv importieren</em>)</td></tr>
-          <tr><td>3</td><td><strong>Listen im CSV-Format exportieren</strong>, Datei <code>CSV-Export_Belege_….zip</code></td><td>Listen mit „bezahlt am“: <code>Export_RE…</code> (Eingangsrechnungen) und <code>Export_RA…</code> (Ausgangsrechnungen). steuy trägt die Zahlungen bei den passenden Ausgaben und Einnahmen ein (zusammen mit dem Belegarchiv hochladen). Wichtig: Das ZIP muss beide Dateien enthalten.</td></tr>
+          <tr><td>3</td><td><strong>Betriebsprüferexport (GDPdU/IDEA)</strong>, Datei <code>Betriebsprueferexport_GDPdU_IDEA_….zip</code></td><td>Das Buchungsjournal mit jeder Zahlung und ihrem Buchungsdatum aus Lexware. steuy trägt die Zahlungen bei den passenden Einnahmen und Ausgaben ein, auch Teilzahlungen, und legt Rechnungen aus dem Vorjahr an, die in diesem Jahr bezahlt wurden. Stornierte Zahlungen heben sich auf. So ergibt die EÜR bis auf den Cent dieselben Beträge wie in Lexware (zusammen mit dem Belegarchiv hochladen).</td></tr>
+          <tr><td>3a</td><td>Ersatzweise: <strong>Listen im CSV-Format exportieren</strong>, Datei <code>CSV-Export_Belege_….zip</code></td><td>Listen mit „bezahlt am“: <code>Export_RE…</code> (Eingangsrechnungen) und <code>Export_RA…</code> (Ausgangsrechnungen). Ungenauer als das Journal: Teilzahlungen und Rechnungen aus dem Vorjahr fehlen, das Datum weicht manchmal ab. Lädst du das Journal mit hoch, nimmt steuy das Journal.</td></tr>
           <tr><td>4</td><td><strong>Kontoumsätze der Geschäftskonten</strong> (Girokonten, PayPal)</td><td>Nur nötig für Rechnungen, die in den Listen aus Schritt 3 fehlen. Der Abgleich ist noch nicht eingebaut.</td></tr>
           <tr><td>5</td><td><strong>Anwenderdaten</strong>: Produkte/Services</td><td>Artikel (<em>Artikel importieren</em>)</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="hinweis abstand-oben">Nicht nötig: „Belege (alle Belege zum Archivieren)“ (die PDFs stecken schon in Schritt 2), „Konten (CSV-Format)“ und die Betriebsprüfungs-Exporte. Der Anlagenspiegel nur, wenn du Anschaffungen über mehrere Jahre abschreibst.</p>
+    <p class="hinweis abstand-oben">Nicht nötig: „Belege (alle Belege zum Archivieren)“ (die PDFs stecken schon in Schritt 2) und „Konten (CSV-Format)“. Der Anlagenspiegel nur, wenn du Anschaffungen über mehrere Jahre abschreibst.</p>
 
     <h3>Wer wurde schon bezahlt?</h3>
-    <p>Der DATEV-Export (Schritt 2) enthält <strong>kein Zahlungsdatum</strong>, nur Rechnungsdatum und Fälligkeit. Alle Buchungen kommen deshalb als <strong>offen</strong> herein und erscheinen unter „Zu prüfen“. Für die EÜR zählt das Zahlungsdatum (Zuflussprinzip), das rät steuy nicht. Steuy übernimmt das Datum aus den Listen (Schritt 3), Zahlungsart „Sonstige“, bei Ausgaben und Einnahmen. Die Liste der Ausgangsrechnungen führt nur bezahlte Rechnungen: Was dort fehlt, bleibt offen und erscheint unter „Zu prüfen“.</p>
+    <p>Der DATEV-Export (Schritt 2) enthält <strong>kein Zahlungsdatum</strong>, nur Rechnungsdatum und Fälligkeit. Alle Buchungen kommen deshalb als <strong>offen</strong> herein und erscheinen unter „Zu prüfen“. Für die EÜR zählt das Zahlungsdatum (Zuflussprinzip), das rät steuy nicht. Steuy übernimmt jede Zahlung aus dem Buchungsjournal (Schritt 3) mit dem Datum, das Lexware gebucht hat, Zahlungsart „Sonstige“. Was danach noch offen ist, wurde auch in Lexware nicht bezahlt und erscheint unter „Zu prüfen“.</p>
+    <p>Kontiert wird wie in Lexware: Werkzeuge und Kleingeräte als sofortige Ausgabe, Bewirtung mit dem abzugsfähigen Anteil (meist 70 %). Was du fachlich prüfen solltest, nennt der Import am Ende als Hinweis, zum Beispiel Anschaffungen über der GWG-Grenze oder Belege, die in Lexware doppelt gebucht sind.</p>
 
     <h3>Ablauf in steuy</h3>
     <ol>
       <li>Kontakte importieren (optional, sonst legt der Belegimport sie mit Name, Ort und USt-IdNr. an).</li>
-      <li><em>Belegarchiv importieren</em>: alle ZIP-Dateien (Belegarchiv und CSV-Listen) auf einmal wählen, <strong>Vorschau</strong> ansehen, dann <strong>Jetzt importieren</strong>. Doppelte Belege (z. B. Jahres- und Monatsexport) überspringt steuy.</li>
-      <li>Unter „Zu prüfen“: Entwürfe kategorisieren (bei Bewirtung, Werkzeugen, Software und Anschaffungen rät steuy nicht) und Zahlungen erfassen.</li>
+      <li><em>Belegarchiv importieren</em>: alle ZIP-Dateien eines Jahres (Belegarchiv und Betriebsprüferexport) auf einmal wählen, <strong>Vorschau</strong> ansehen, dann <strong>Jetzt importieren</strong>. Doppelte Belege (z. B. Jahres- und Monatsexport) und schon erfasste Zahlungen überspringt steuy, der Import lässt sich gefahrlos wiederholen.</li>
+      <li>Die Hinweise am Ende lesen und unter „Zu prüfen“ die übrigen Entwürfe kategorisieren.</li>
       <li>Unter <a href="{{ url_for('einstellungen.rechnungen') }}">Einstellungen → Rechnungen</a> die nächste freie Rechnungsnummer eintragen, z. B. 131 für RE0131.</li>
     </ol>
   </div>

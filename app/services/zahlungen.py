@@ -4,7 +4,6 @@ from datetime import date
 
 from sqlalchemy import extract, func, select
 
-from app.domain.buchung import betrieblicher_anteil
 from app.domain.datei import erkenne_typ
 from app.domain.zahlung import (
     ZahlungUngueltig,
@@ -393,7 +392,7 @@ def kennzahlen(jahr: int) -> dict:
         if z.rechnung_id is not None:
             einnahmen[monat] += z.betrag_cent
         else:
-            anteil = betrieblicher_anteil(z.betrag_cent, z.buchung.betrieblich_prozent)
+            anteil = z.buchung.betrieblicher_betrag(z)
             (einnahmen if z.buchung.art == "einnahme" else ausgaben)[monat] += anteil
     offene = db.session.execute(
         select(Rechnung).where(
