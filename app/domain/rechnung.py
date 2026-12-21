@@ -107,6 +107,11 @@ def faellig_am(rechnungsdatum: date, zahlungsziel_tage: int) -> date:
     return rechnungsdatum + timedelta(days=zahlungsziel_tage)
 
 
+# § 33 UStDV: Bis zu diesem Gesamtbetrag (brutto) darf eine Rechnung ohne Name und Anschrift des
+# Empfängers ausgestellt werden (Kleinbetragsrechnung). Philipp, 21.12.2026: darüber Pflicht.
+KLEINBETRAG_CENT = 25000
+
+
 def fehlende_pflichtangaben(
     *,
     absender_name: str | None,
@@ -117,15 +122,30 @@ def fehlende_pflichtangaben(
     leistung_von: date | None,
     hinweis_steuerbefreiung: str | None,
     positionen_mit_betrag: int,
+    kleinbetrag_cent: int | None = None,
 ) -> list[str]:
-    """Angaben nach § 34a UStDV (Rechnungen von Kleinunternehmern), siehe docs/domain/euer.md."""
+    """Angaben nach § 34a UStDV (Rechnungen von Kleinunternehmern), siehe docs/domain/euer.md.
+
+    `kleinbetrag_cent`: Gesamtbetrag einer Rechnung. Liegt er bis 250 € brutto, dürfen Name und
+    Anschrift des Empfängers fehlen (Kleinbetragsrechnung, § 33 UStDV). Für Angebote None."""
     fehlend = []
     if not absender_name or not absender_anschrift:
         fehlend.append("Deine Anschrift fehlt in den Firmendaten.")
-    if not empfaenger_name:
-        fehlend.append("Empfänger fehlt.")
-    if not empfaenger_anschrift:
-        fehlend.append("Anschrift des Empfängers fehlt.")
+    ohne_empfaenger_erlaubt = (
+        kleinbetrag_cent is not None and abs(kleinbetrag_cent) <= KLEINBETRAG_CENT
+    )
+    if not ohne_empfaenger_erlaubt:
+        grenze = (
+            " Ohne Name und Anschrift geht es nur bis 250,00 € brutto (Kleinbetragsrechnung)."
+            if kleinbetrag_cent is not None
+            else ""
+        )
+        if not empfaenger_name:
+            fehlend.append("Empfänger fehlt." + grenze)
+        if not empfaenger_anschrift:
+            fehlend.append(
+                "Anschrift des Empfängers fehlt." + ("" if not empfaenger_name else grenze)
+            )
     if not rechnungsdatum:
         fehlend.append("Rechnungsdatum fehlt.")
     if not leistung_von:

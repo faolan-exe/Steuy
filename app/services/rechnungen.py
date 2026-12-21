@@ -94,6 +94,7 @@ def neuer_entwurf(
     belegart: str = "rechnung",
     bezug_id: int | None = None,
     kontakt: Kontakt | None = None,
+    ausgangsbeleg: bool = False,
 ) -> Rechnung:
     gewerbe = aktuelles_gewerbe()
     ist_rechnung = belegart == "rechnung"
@@ -109,6 +110,7 @@ def neuer_entwurf(
         hinweis_steuerbefreiung=gewerbe.hinweis_steuerbefreiung,
         zahlungsziel_tage=gewerbe.zahlungsziel_tage,
         qr_ueberweisung=ist_rechnung and bool(gewerbe.iban),
+        ausgangsbeleg=ist_rechnung and ausgangsbeleg,
     )
     if kontakt is not None:
         rechnung.kontakt_id = kontakt.id
@@ -217,6 +219,16 @@ def absender_daten(gewerbe: Gewerbe) -> dict:
     }
 
 
+def braucht_e_rechnung(rechnung: Rechnung, gewerbe: Gewerbe) -> bool:
+    """E-Rechnung nur mit Empfänger: Eine Kleinbetragsrechnung ohne Name (Ausgangsbeleg) braucht
+    keine und könnte die Pflichtangaben der E-Rechnung auch nicht erfüllen."""
+    return (
+        gewerbe.e_rechnung
+        and rechnung.belegart in ("rechnung", "korrektur")
+        and bool((rechnung.empfaenger_name or "").strip())
+    )
+
+
 def finalisierungsfehler(rechnung: Rechnung, gewerbe: Gewerbe, regeln: bool = True) -> list[str]:
     """Was vor dem Festschreiben fehlt. regeln=False lässt die (langsame) Prüfung der
     E-Rechnung gegen die amtlichen Regeln aus, finalisiere() prüft sie einmal am fertigen XML."""
@@ -235,6 +247,9 @@ def finalisierungsfehler(rechnung: Rechnung, gewerbe: Gewerbe, regeln: bool = Tr
         positionen_mit_betrag=sum(
             1 for p in rechnung.positionen if p.typ == "artikel" and p.bezeichnung
         ),
+        kleinbetrag_cent=rechnung.summe_cent
+        if rechnung.belegart in ("rechnung", "korrektur")
+        else None,
     )
     # § 34a Nr. 2 UStDV: Steuernummer oder USt-IdNr. des Ausstellers gehört auf die Rechnung
     if rechnung.ist_rechnung and not (
@@ -267,7 +282,7 @@ def finalisierungsfehler(rechnung: Rechnung, gewerbe: Gewerbe, regeln: bool = Tr
         )
     # Die amtlichen E-Rechnungsregeln erst prüfen, wenn sonst alles stimmt. Sonst stünde jeder
     # Fehler doppelt da, einmal verständlich und einmal als englische Regel (z. B. BR-29).
-    if not fehler and gewerbe.e_rechnung and rechnung.belegart in ("rechnung", "korrektur"):
+    if not fehler and braucht_e_rechnung(rechnung, gewerbe):
         from app.services import erechnung_erzeugen
 
         fehler += erechnung_erzeugen.fehler(rechnung, absender_daten(gewerbe), regeln=regeln)
@@ -281,7 +296,9 @@ def finalisierungsfehler(rechnung: Rechnung, gewerbe: Gewerbe, regeln: bool = Tr
         if rechnung.summe_cent <= 0:
             fehler.append("Ein QR-Code ist nur bei einem Betrag über 0 € möglich.")
     # Genauer sagen, welcher Teil der Anschrift fehlt
-    if "Anschrift des Empfängers fehlt." in fehler:
+    anfang = "Anschrift des Empfängers fehlt."
+    stelle = next((i for i, f in enumerate(fehler) if f.startswith(anfang)), None)
+    if stelle is not None:
         teile = [
             name
             for name, wert in (
@@ -293,8 +310,9 @@ def finalisierungsfehler(rechnung: Rechnung, gewerbe: Gewerbe, regeln: bool = Tr
         ]
         if teile:
             text = " und ".join([", ".join(teile[:-1]), teile[-1]] if len(teile) > 1 else teile)
-            fehler[fehler.index("Anschrift des Empfängers fehlt.")] = (
+            fehler[stelle] = (
                 f"Anschrift des Empfängers: {text} {'fehlen' if len(teile) > 1 else 'fehlt'}."
+                + fehler[stelle][len(anfang) :]
             )
     return fehler
 
@@ -472,7 +490,7 @@ def finalisiere(rechnung: Rechnung, nutzer_id: int) -> Rechnung:
         rechnung.qr_ueberweisung = False
     rechnung.absender = absender_daten(gewerbe)
     dokument = rendere_rechnung(rechnung, entwurf=False)
-    if gewerbe.e_rechnung and rechnung.belegart in ("rechnung", "korrektur"):
+    if braucht_e_rechnung(rechnung, gewerbe):
         from app.services import erechnung_erzeugen
 
         try:
@@ -652,6 +670,7 @@ def kopiere_beleg(quelle: Rechnung, nutzer_id: int) -> Rechnung:
         ):
             setattr(kopie, feld, getattr(quelle, feld))
     for feld in (
+        "ausgangsbeleg",
         "titel",
         "einleitung",
         "nachbemerkung",

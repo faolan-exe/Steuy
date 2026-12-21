@@ -120,6 +120,8 @@ class Rechnung(db.Model):
     zahlungsziel_tage: Mapped[int] = mapped_column(Integer, default=14)
     faellig_am: Mapped[date | None] = mapped_column(Date)
     qr_ueberweisung: Mapped[bool] = mapped_column(Boolean, server_default=true(), default=True)
+    # Ausgangsbeleg: Rechnung für Verkäufe vor Ort, Kunde nur auf Wunsch (bis 250 € brutto)
+    ausgangsbeleg: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
     # Vereinbartes Skonto: 200 = 2 % bei Zahlung innerhalb von skonto_tage ab Rechnungsdatum
     skonto_bp: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
     skonto_tage: Mapped[int | None] = mapped_column(Integer)

@@ -58,6 +58,10 @@ Ja, in der [Live-Demo](https://steuy.philsit.de). Sie läuft ohne Anmeldung mit 
 
 Die vollständige Liste steht in der [README](../README.md#funktionen).
 
+## Kann ich eine Rechnung ohne Namen und Adresse des Kunden schreiben?
+
+Ja, bis 250,00 € brutto. Das ist eine Kleinbetragsrechnung (§ 33 UStDV), etwa für Verkäufe vor Ort oder an Privatkunden. Unter *Rechnungen* gibt es dafür den Knopf **Ausgangsbeleg**: Der Kundenteil ist eingeklappt, beim Finalisieren ist „gleich als bezahlt erfassen“ schon angehakt (Zahlungsart wählbar, Standard bar). In einer normalen Rechnung darf der Kunde bis zu diesem Betrag ebenfalls leer bleiben. Über 250,00 € verlangt steuy Name und Anschrift. Eine E-Rechnung entsteht ohne Empfänger nicht, Kleinbetragsrechnungen sind davon ausgenommen.
+
 ## Kann ich mit einem Scanner direkt Belege erfassen?
 
 Ja. Der **Scan-Eingang** nimmt Scans von deinem Scanner (z. B. Brother ADS-1800W) über eine eingebaute Netzwerkfreigabe entgegen und legt sie als Belege an, mit Texterkennung. Einschalten geht in den Einstellungen mit einem Haken, siehe [Scanner anbinden](scanner.md).

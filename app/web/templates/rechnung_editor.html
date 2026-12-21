@@ -20,7 +20,7 @@
 {%- endmacro %}
 {% block inhalt %}
 <div class="seitenkopf">
-  <h1><a class="zurueck" href="{{ url_for('angebote.angebote') if r.belegart == 'angebot' else url_for('rechnungen.liste') }}" aria-label="Zurück zur Liste">‹</a> {{ r.belegname }} erstellen <small>Entwurf</small></h1>
+  <h1><a class="zurueck" href="{{ url_for('angebote.angebote') if r.belegart == 'angebot' else url_for('rechnungen.liste') }}" aria-label="Zurück zur Liste">‹</a> {{ "Ausgangsbeleg" if r.ausgangsbeleg else r.belegname }} erstellen <small>Entwurf</small></h1>
 </div>
 {% if fehler %}<div class="fehlermeldung" role="alert">{{ fehler.get("stand") or "Bitte die markierten Felder prüfen. Es wurde nichts gespeichert." }}</div>{% endif %}
 
@@ -30,6 +30,10 @@
 
   <section class="karte">
     <div class="karte-inhalt editor-kopf">
+      {% if r.ausgangsbeleg %}
+      <details class="kundenteil"{% if r.empfaenger_name or r.kontakt_id %} open{% endif %}>
+        <summary>Kunde angeben <small>freiwillig bis 250,00 € brutto</small></summary>
+      {% endif %}
       <div class="feldraster">
         <div class="feldgruppe ganz">
           <select class="feld" id="kontakt_id" name="kontakt_id">
@@ -43,7 +47,7 @@
             {% endif %}
           </select>
           <label class="feldlabel" for="kontakt_id">Kunde</label>
-          <div class="feldhinweis">Die Anschrift wird sofort aus dem Kontakt übernommen und lässt sich danach noch ändern.</div>
+          <div class="feldhinweis">Die Anschrift wird sofort aus dem Kontakt übernommen und lässt sich danach noch ändern.{% if r.belegart == "rechnung" %} Bis 250,00 € brutto darf der Kunde fehlen (Kleinbetragsrechnung).{% endif %}</div>
         </div>
         {% if anschrift_geaendert %}
         <div class="meldung warnung ganz" role="status">
@@ -57,6 +61,7 @@
         {{ eingabe("empfaenger_ort", "Ort", r.empfaenger_ort, klasse="breit", attrs='autocomplete="off"') }}
         {{ eingabe("empfaenger_land", "Land", r.empfaenger_land or "Deutschland", klasse="ganz", attrs='autocomplete="off"') }}
       </div>
+      {% if r.ausgangsbeleg %}</details>{% endif %}
       <div class="feldraster leistung">
         <div class="feldgruppe ganz">
           <input class="feld" value="{{ r.nummer or 'wird beim Finalisieren vergeben' }}" disabled id="nummer" placeholder=" ">

@@ -22,6 +22,7 @@
         <summary class="knopf knopf-primaer" aria-label="Weitere Belege">▾</summary>
         <div class="menue">
           <form method="post" action="{{ url_for('rechnungen.neu') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="menue-eintrag" type="submit">Neue Rechnung</button></form>
+          <form method="post" action="{{ url_for('rechnungen.neu') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="ausgangsbeleg" value="1"><button class="menue-eintrag" type="submit">Ausgangsbeleg (ohne Kunde)</button></form>
           <form method="post" action="{{ url_for('angebote.angebot_neu') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="menue-eintrag" type="submit">Neues Angebot</button></form>
         </div>
       </details>

@@ -1341,3 +1341,9 @@ dialog.bestaetigung::backdrop { background: rgb(0 0 0 / 0.35); }
 /* Während ein Formular gesendet wird, sind seine Knöpfe gesperrt (gegen Doppelklick) */
 form.wird-gesendet button[type="submit"], form.wird-gesendet button:not([type]) { opacity: 0.6; cursor: progress; }
 .passwort-vergessen { margin-top: 1rem; } .passwort-vergessen summary { cursor: pointer; color: var(--text-leise); font-size: 0.9rem; }
+
+/* Ausgangsbeleg: Kundenteil eingeklappt, Bezahlt-Haken neben dem Finalisieren */
+.kundenteil > summary { cursor: pointer; font-weight: 600; margin-bottom: 0.75rem; }
+.kundenteil > summary small { font-weight: 400; color: var(--text-leise); margin-left: 0.4rem; }
+.sofort-bezahlt { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: 0.5rem; }
+.sofort-bezahlt .feld { width: auto; padding: 0.4rem 0.6rem; }

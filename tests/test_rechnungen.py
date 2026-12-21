@@ -263,7 +263,8 @@ def test_qr_braucht_bankverbindung(angemeldet, admin, kunde, session, app):
         ),
         ({"hinweis_steuerbefreiung": ""}, "Hinweis auf die Steuerbefreiung"),
         ({"pos-0-bezeichnung": ""}, "Bezeichnung"),
-        ({"kontakt_id": "", "empfaenger_name": ""}, "Empfänger"),
+        # Über 250 € brutto braucht die Rechnung einen Empfänger (keine Kleinbetragsrechnung)
+        ({"kontakt_id": "", "empfaenger_name": "", "pos-0-preis": "300,00"}, "bis 250,00 €"),
         ({"pos-0-preis": "-500,00"}, "nicht negativ"),
     ],
 )

@@ -8,6 +8,7 @@
   {% if darf("entwuerfe") %}
   <form method="post" action="{{ url_for('angebote.angebot_neu') if angebote else url_for('rechnungen.neu') }}" class="aktionen">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if not angebote %}<button class="knopf" type="submit" name="ausgangsbeleg" value="1" title="Rechnung für Verkäufe vor Ort, Kunde nur auf Wunsch (bis 250 € brutto)">+ Ausgangsbeleg</button>{% endif %}
     <button class="knopf knopf-primaer" type="submit">+ {{ "Neues Angebot" if angebote else "Neue Rechnung" }}</button>
   </form>
   {% endif %}

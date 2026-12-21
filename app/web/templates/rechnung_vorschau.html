@@ -9,6 +9,12 @@
     {% if darf("rechnungen_versenden") %}
     <form method="post" action="{{ url_for('rechnungen.finalisieren', rechnung_id=r.id) }}"{% if hinweise and not fehler %} data-bestaetigen="Bitte prüfen: {{ hinweise | join(' ') }} Trotzdem finalisieren?" data-bestaetigen-knopf="Trotzdem finalisieren"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if r.belegart == "rechnung" and not fehler %}
+      <span class="sofort-bezahlt">
+        <label class="haken"><input type="checkbox" name="bezahlt" value="y"{% if r.ausgangsbeleg %} checked{% endif %}> gleich als bezahlt erfassen</label>
+        <select class="feld" name="zahlungsart" aria-label="Zahlungsart">{% for schluessel, name in zahlungsarten.items() %}<option value="{{ schluessel }}"{% if schluessel == "bar" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+      </span>
+      {% endif %}
       {% if mail_bereit %}
       <button class="knopf" type="submit" {% if fehler %}disabled aria-disabled="true"{% endif %}>Nur finalisieren</button>
       <button class="knopf knopf-primaer" type="submit" name="danach" value="senden" {% if fehler %}disabled aria-disabled="true"{% endif %}>Finalisieren und senden</button>

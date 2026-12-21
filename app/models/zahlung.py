@@ -1,6 +1,17 @@
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, Date, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
@@ -66,6 +77,13 @@ class Skonto(db.Model):
             "(storno_von_id IS NULL AND betrag_cent > 0) "
             "OR (storno_von_id IS NOT NULL AND betrag_cent < 0)",
             name="skonto_vorzeichen",
+        ),
+        # Höchstens ein gültiger Skonto je Zahlung
+        Index(
+            "skonto_einmal_je_zahlung",
+            "zahlung_id",
+            unique=True,
+            postgresql_where=text("storno_von_id IS NULL"),
         ),
     )
 

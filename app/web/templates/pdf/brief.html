@@ -141,9 +141,9 @@
 
   <div class="anschrift">
     {% if d.zeige_absenderzeile %}<div class="ruecksende">{{ a.name }} · {{ a.strasse }} · {{ a.plz }} {{ a.ort }}</div>{% endif %}
-    {{ r.empfaenger_name or "" }}<br>
+    {% if r.empfaenger_name %}{{ r.empfaenger_name }}<br>{% endif %}
     {% if r.empfaenger_zusatz %}{{ r.empfaenger_zusatz }}<br>{% endif %}
-    {{ r.empfaenger_strasse or "" }}<br>
+    {% if r.empfaenger_strasse %}{{ r.empfaenger_strasse }}<br>{% endif %}
     {{ r.empfaenger_plz or "" }} {{ r.empfaenger_ort or "" }}
     {% if r.empfaenger_land and r.empfaenger_land != "Deutschland" %}<br>{{ r.empfaenger_land | upper }}{% endif %}
   </div>

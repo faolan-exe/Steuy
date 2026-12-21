@@ -186,7 +186,11 @@ def _kontakt_aus_anfrage() -> Kontakt | None:
 @bp.post("/neu")
 @braucht_recht(Recht.ENTWUERFE)
 def neu():
-    rechnung = neuer_entwurf(current_user.id, kontakt=_kontakt_aus_anfrage())
+    rechnung = neuer_entwurf(
+        current_user.id,
+        kontakt=_kontakt_aus_anfrage(),
+        ausgangsbeleg=request.form.get("ausgangsbeleg") == "1",
+    )
     return redirect(url_for("rechnungen.bearbeiten", rechnung_id=rechnung.id))
 
 
@@ -471,6 +475,7 @@ def vorschau(rechnung_id: int):
         hinweise=pruefhinweise(rechnung, aktuelles_gewerbe()),
         reverse_charge=reverse_charge_vorschlag(rechnung),
         mail_bereit=mail_eingerichtet() and bool(rechnung.kontakt and rechnung.kontakt.email),
+        zahlungsarten=ZAHLUNGSARTEN,
     )
 
 
@@ -497,6 +502,22 @@ def finalisieren(rechnung_id: int):
     except NichtBearbeitbar:
         return redirect(url_for("rechnungen.detail", rechnung_id=rechnung.id))
     flash(f"{rechnung.belegname} {rechnung.nummer} ist finalisiert.")
+    if request.form.get("bezahlt") == "y" and rechnung.ist_rechnung and rechnung.offen_cent > 0:
+        art = request.form.get("zahlungsart", "bar")
+        try:
+            erfasse_zahlung(
+                rechnung,
+                datum=min(rechnung.rechnungsdatum, date.today()),
+                betrag_cent=rechnung.offen_cent,
+                zahlungsart=art if art in ZAHLUNGSARTEN else "bar",
+                angekommen_cent=None,
+                notiz="Beim Finalisieren als bezahlt erfasst",
+                nutzer_id=current_user.id,
+            )
+            flash("Zahlung erfasst.")
+        except ZahlungUngueltig as fehler:
+            db.session.rollback()
+            flash(f"Zahlung nicht erfasst: {fehler}")
     if request.form.get("danach") == "senden":
         return redirect(url_for("rechnungen.senden", rechnung_id=rechnung.id))
     return redirect(url_for("rechnungen.detail", rechnung_id=rechnung.id))
