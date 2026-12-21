@@ -219,13 +219,21 @@ def absender_daten(gewerbe: Gewerbe) -> dict:
     }
 
 
+def _empfaenger_vollstaendig(rechnung: Rechnung) -> bool:
+    return all(
+        (wert or "").strip()
+        for wert in (rechnung.empfaenger_name, rechnung.empfaenger_strasse, rechnung.empfaenger_ort)
+    )
+
+
 def braucht_e_rechnung(rechnung: Rechnung, gewerbe: Gewerbe) -> bool:
-    """E-Rechnung nur mit Empfänger: Eine Kleinbetragsrechnung ohne Name (Ausgangsbeleg) braucht
-    keine und könnte die Pflichtangaben der E-Rechnung auch nicht erfüllen."""
+    """E-Rechnung nur mit Name und Anschrift des Empfängers. Eine Kleinbetragsrechnung ohne sie
+    (Ausgangsbeleg, auch nur mit Namen) braucht keine und könnte die Pflichtangaben der
+    E-Rechnung nicht erfüllen. Über 250 € ist die Anschrift ohnehin Pflicht."""
     return (
         gewerbe.e_rechnung
         and rechnung.belegart in ("rechnung", "korrektur")
-        and bool((rechnung.empfaenger_name or "").strip())
+        and _empfaenger_vollstaendig(rechnung)
     )
 
 
@@ -327,6 +335,15 @@ def pruefhinweise(rechnung: Rechnung, gewerbe: Gewerbe, heute: date | None = Non
     hinweise = []
     if rechnung.belegart not in ("rechnung", "angebot"):
         return hinweise
+    if (
+        rechnung.belegart == "rechnung"
+        and gewerbe.e_rechnung
+        and not _empfaenger_vollstaendig(rechnung)
+    ):
+        hinweise.append(
+            "Ohne vollständige Anschrift des Kunden entsteht keine E-Rechnung, nur das PDF. "
+            "Bei Beträgen bis 250 € ist das erlaubt."
+        )
     wort = "Angebotsdatum" if rechnung.belegart == "angebot" else "Rechnungsdatum"
     datum = rechnung.rechnungsdatum
     if datum and abs((datum - heute).days) > TAGE_BIS_HINWEIS:

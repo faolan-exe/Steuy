@@ -114,3 +114,42 @@ def test_normale_rechnung_ohne_haken_bleibt_offen(angemeldet, admin, kunde, bank
 def test_knoepfe_in_liste_und_dashboard(angemeldet):
     assert 'name="ausgangsbeleg" value="1"' in angemeldet.get("/rechnungen").get_data(as_text=True)
     assert "Ausgangsbeleg (ohne Kunde)" in angemeldet.get("/").get_data(as_text=True)
+
+
+NUR_NAME = OHNE_KUNDE | {"empfaenger_name": "Max Muster"}
+
+
+@pytest.mark.parametrize("e_rechnung", [False, True])
+def test_nur_name_bis_250_auch_mit_e_rechnung(
+    angemeldet,
+    admin,
+    kunde,  # noqa: F811
+    bank,  # noqa: F811
+    app,
+    session,
+    e_rechnung,
+):
+    """Nur ein Name, keine Anschrift: geht bis 250 €. Mit eingeschalteter E-Rechnung entsteht
+    dann nur das PDF, statt dass die Prüfung der E-Rechnung die fehlende Anschrift bemängelt."""
+    bank.e_rechnung = e_rechnung
+    bank.telefon = "0221 123456"
+    session.commit()
+    rechnung = neuer_entwurf(admin.id, ausgangsbeleg=True)
+    speichern(angemeldet, rechnung, kunde, **NUR_NAME)
+    vorschau = angemeldet.get(f"/rechnungen/{rechnung.id}/vorschau").get_data(as_text=True)
+    assert "Vor dem Finalisieren fehlt noch" not in vorschau
+    assert ("keine E-Rechnung" in vorschau) is e_rechnung
+    with app.app_context():
+        assert finalisiere(rechnung, admin.id).nummer == "RE0001"
+    assert rechnung.xml_sha256 is None
+    pdf = pdf_text(angemeldet.get(f"/rechnungen/{rechnung.id}/pdf").data)
+    assert "Max Muster" in pdf
+
+
+def test_nur_name_ueber_250_braucht_anschrift(angemeldet, admin, kunde, bank, app):  # noqa: F811
+    rechnung = neuer_entwurf(admin.id)
+    speichern(angemeldet, rechnung, kunde, **NUR_NAME, **{"pos-0-preis": "300,00"})
+    with app.app_context(), pytest.raises(NichtFinalisierbar) as fehler:
+        finalisiere(rechnung, admin.id)
+    assert any(f.startswith("Anschrift des Empfängers") for f in fehler.value.fehler)
+    assert any("bis 250,00 € brutto" in f for f in fehler.value.fehler)
