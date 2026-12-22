@@ -35,6 +35,19 @@ def sicheres_ziel(ziel: str | None) -> str:
     return url_for("allgemein.start")
 
 
+def _anmeldeseite(formular, fehler):
+    # Geht ein Passkey unter dieser Adresse nicht (http, IP-Adresse), sagt die Seite gleich warum,
+    # statt einen Knopf zu zeigen, der nur einen Fehler bringt.
+    passkey_ok, passkey_grund = passkey.moeglich()
+    return render_template(
+        "anmelden.html",
+        formular=formular,
+        fehler=fehler,
+        passkey_ok=passkey_ok,
+        passkey_grund=passkey_grund,
+    )
+
+
 @bp.route("/anmelden", methods=["GET", "POST"])
 def anmelden():
     if current_user.is_authenticated:
@@ -48,7 +61,7 @@ def anmelden():
                 formular.email.data, formular.passwort.data, request.remote_addr or "unbekannt"
             )
         except ZuVieleVersuche as sperre:
-            return render_template("anmelden.html", formular=formular, fehler=str(sperre)), 429
+            return _anmeldeseite(formular, str(sperre)), 429
         if nutzer and nutzer.totp_aktiv:
             session.clear()
             session["zweiter_faktor"] = {
@@ -67,7 +80,7 @@ def anmelden():
         # Eingaben bleiben stehen, der Cursor steht im Passwortfeld zum Korrigieren
         formular.passwort.render_kw = {**formular.passwort.render_kw, "autofocus": True}
 
-    return render_template("anmelden.html", formular=formular, fehler=fehler)
+    return _anmeldeseite(formular, fehler)
 
 
 def _mail_code_senden(nutzer: Nutzer) -> None:

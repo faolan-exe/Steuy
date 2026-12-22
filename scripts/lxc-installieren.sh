@@ -112,6 +112,25 @@ if [ ! -f "$SEITE" ]; then
     cat > "$SEITE" << 'EOF'
 # steuy: nginx leitet an die App im Container weiter (nur lokal auf Port 8000).
 # HTTPS und eine Domain richtest du später mit certbot ein, siehe docs/lxc.md.
+
+# Steht ein Reverse Proxy mit Zertifikat davor (z. B. Nginx Proxy Manager im Heimnetz), gilt
+# sein X-Forwarded-Proto. Sonst hielte steuy die Verbindung für http, und Passkeys gingen nicht.
+# Nur Anfragen aus dem eigenen Netz dürfen das angeben.
+geo $steuy_netz_intern {
+    default 0;
+    10.0.0.0/8 1;
+    172.16.0.0/12 1;
+    192.168.0.0/16 1;
+    127.0.0.0/8 1;
+    100.64.0.0/10 1;
+    ::1/128 1;
+    fc00::/7 1;
+}
+map "$steuy_netz_intern:$http_x_forwarded_proto" $steuy_schema {
+    default $scheme;
+    "1:https" https;
+}
+
 server {
     listen 80 default_server;
     server_name _;
@@ -124,7 +143,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $steuy_schema;
         proxy_read_timeout 120s;
     }
 }

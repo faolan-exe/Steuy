@@ -113,12 +113,27 @@
     }
   }
 
+  // Warum Passkeys hier nicht gehen, oder "" wenn sie gehen. Browser schalten WebAuthn auf
+  // unverschlüsselten Seiten (http:// mit IP oder Name) ganz ab, das ist kein Fehler des Browsers.
+  // Bewusst ohne window.PublicKeyCredential: Passwortmanager-Erweiterungen (z. B. Bitwarden)
+  // ersetzen navigator.credentials, das reicht.
+  function hindernis() {
+    if (window.isSecureContext === false) {
+      return "Passkeys gehen nur über eine verschlüsselte Verbindung (https://). Diese Seite ist " +
+        "über http:// geöffnet, deshalb lässt der Browser sie nicht zu. Melde dich mit Passwort an.";
+    }
+    const c = navigator.credentials;
+    if (!c || typeof c.get !== "function" || typeof c.create !== "function") {
+      return "Dieser Browser unterstützt keine Passkeys.";
+    }
+    return "";
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
-    const unterstuetzt = !!(window.PublicKeyCredential && navigator.credentials);
+    const grund = hindernis();
     document.querySelectorAll("[data-passkey]").forEach(function (knopf) {
-      if (!unterstuetzt) {
-        const hinweis = document.getElementById("passkey-meldung");
-        meldung(hinweis, "Dieser Browser unterstützt keine Passkeys.", true);
+      if (grund) {
+        meldung(document.getElementById("passkey-meldung"), grund, false);
         knopf.disabled = true;
         return;
       }

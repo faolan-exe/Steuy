@@ -74,7 +74,8 @@ def moeglich() -> tuple[bool, str]:
         return (
             False,
             "Passkeys brauchen eine verschlüsselte Verbindung (HTTPS). Wie das geht, steht in der "
-            "Hilfe unter „Passkeys“.",
+            "Hilfe unter „Passkeys“. Ist die Adresse schon https://, meldet der Reverse Proxy das "
+            "nicht an steuy weiter (X-Forwarded-Proto und PROXY_ANZAHL).",
         )
     return True, ""
 

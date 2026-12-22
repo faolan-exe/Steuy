@@ -33,6 +33,31 @@ Die Anmeldung mit Passwort (und Code, falls Zwei-Faktor eingeschaltet ist) funkt
 
 *Profil → Passkeys → Entfernen.* Danach lässt sich dieses Gerät nicht mehr zur Anmeldung nutzen. Ist ein Gerät verloren, entferne seinen Passkey sofort. Ein Admin kann bei einem gesperrten Konto auch über *Einstellungen → Nutzer* das Konto deaktivieren, dann geht auch der Passkey nicht mehr.
 
+## Wenn es nicht klappt
+
+**„Passkeys gehen nur über eine verschlüsselte Verbindung“ oder „Anmelden mit Passkey geht unter dieser Adresse nicht“:** Die Seite ist über `http://` oder über eine IP-Adresse geöffnet. Browser schalten Passkeys dann ab, auch wenn der Browser und dein Passwortmanager (z. B. Bitwarden) sie sonst können. Öffne steuy über die `https://`-Adresse mit Domainnamen.
+
+**Die Adresse ist schon `https://`, steuy sagt trotzdem, es fehle HTTPS:** Der Reverse Proxy meldet steuy die verschlüsselte Verbindung nicht. Er muss `X-Forwarded-Proto` weitergeben, und in der `.env` muss `PROXY_ANZAHL` passen. Bei der Installation im LXC steht nginx im Container zwischen deinem Proxy und steuy. Neue Installationen reichen die Angabe deines Proxys weiter. Bei älteren ersetzt du in `/etc/nginx/sites-available/steuy` die Zeile `proxy_set_header X-Forwarded-Proto $scheme;` durch `proxy_set_header X-Forwarded-Proto $steuy_schema;` und setzt vor `server {`:
+
+```nginx
+geo $steuy_netz_intern {
+    default 0;
+    10.0.0.0/8 1;
+    172.16.0.0/12 1;
+    192.168.0.0/16 1;
+    127.0.0.0/8 1;
+    100.64.0.0/10 1;
+    ::1/128 1;
+    fc00::/7 1;
+}
+map "$steuy_netz_intern:$http_x_forwarded_proto" $steuy_schema {
+    default $scheme;
+    "1:https" https;
+}
+```
+
+Danach `nginx -t && systemctl reload nginx`. Die Angabe gilt nur von Rechnern aus dem eigenen Netz, von außen lässt sich HTTPS so nicht vortäuschen.
+
 ## Sicherheit in Kürze
 
 - Die Anmeldung ist an die Adresse von steuy gebunden. Eine gefälschte Seite bekommt vom Gerät keine gültige Antwort (Schutz vor Phishing).

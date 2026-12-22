@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -283,6 +284,46 @@ def test_login_seite_hat_passkey_knopf(fremder_browser, admin):
     html = fremder_browser.get("/anmelden").get_data(as_text=True)
     assert 'data-passkey="anmelden"' in html and "Mit Passkey anmelden" in html
     assert "js/passkey.js" in html
+    assert "geht unter dieser Adresse nicht" not in html
+
+
+@pytest.mark.parametrize(
+    ("adresse", "grund"),
+    [
+        ("http://192.168.178.40", "Domainnamen statt einer IP-Adresse"),
+        ("https://192.168.178.40", "Domainnamen statt einer IP-Adresse"),
+        ("http://buchhaltung.example", "verschlüsselte Verbindung (HTTPS)"),
+    ],
+)
+def test_login_seite_nennt_grund_statt_knopf(fremder_browser, admin, adresse, grund):
+    """Statt eines Knopfs, der nur „unterstützt keine Passkeys“ bringt, steht der Grund da."""
+    html = fremder_browser.get("/anmelden", base_url=adresse).get_data(as_text=True)
+    assert 'data-passkey="anmelden"' not in html
+    assert "Anmelden mit Passkey geht unter dieser Adresse nicht." in html
+    assert grund in html
+    assert "unterstützt keine Passkeys" not in html
+
+
+def test_login_seite_hinter_https_proxy_hat_knopf(app, fremder_browser, admin, monkeypatch):
+    """Meldet der Reverse Proxy HTTPS (X-Forwarded-Proto), gibt es den Passkey-Knopf."""
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
+    monkeypatch.setattr(app, "wsgi_app", ProxyFix(app.wsgi_app, x_for=1, x_proto=1))
+    html = fremder_browser.get(
+        "/anmelden",
+        base_url="http://buchhaltung.example",
+        headers={"X-Forwarded-Proto": "https", "X-Forwarded-For": "192.168.178.20"},
+    ).get_data(as_text=True)
+    assert 'data-passkey="anmelden"' in html
+
+
+def test_passkey_skript_erkennt_unverschluesselte_seite(app):
+    """Das Skript sagt bei http:// den echten Grund und verlangt kein window.PublicKeyCredential,
+    das Erweiterungen wie Bitwarden nicht immer bereitstellen."""
+    js = (Path(app.static_folder) / "js" / "passkey.js").read_text()
+    assert "isSecureContext" in js
+    assert "window.PublicKeyCredential" not in js.split("function hindernis")[1].split("}")[0]
+    assert "verschlüsselte Verbindung (https://)" in js
 
 
 # ---------- Verwalten ----------

@@ -18,8 +18,12 @@
       <button type="submit" class="knopf knopf-primaer knopf-voll">Anmelden</button>
     </form>
     <div class="passkey-anmeldung">
+      {% if passkey_ok %}
       <button type="button" class="knopf knopf-voll" data-passkey="anmelden" data-optionen="{{ url_for('auth.passkey_optionen') }}" data-ziel="{{ url_for('auth.passkey_anmelden') }}" hidden>Mit Passkey anmelden</button>
       <p id="passkey-meldung" hidden></p>
+      {% else %}
+      <p class="hinweis passkey-hinweis">Anmelden mit Passkey geht unter dieser Adresse nicht. {{ passkey_grund }}</p>
+      {% endif %}
     </div>
     <details class="passwort-vergessen">
       <summary>Passwort vergessen?</summary>
