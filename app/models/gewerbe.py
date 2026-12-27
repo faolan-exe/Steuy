@@ -93,6 +93,20 @@ class Gewerbe(db.Model):
     kundenportal: Mapped[bool] = mapped_column(Boolean, server_default=true(), default=True)
     kundenportal_plz: Mapped[bool] = mapped_column(Boolean, server_default=true(), default=True)
     oeffentliche_adresse: Mapped[str | None] = mapped_column(String(300))
+    # Eigenes Kundenportal (getrennter Dienst, docs/kundenportal-dienst.md): steuy schiebt
+    # freigegebene Belege hinein und holt ab, was Kunden dort tun. Der Kopplungsschlüssel liegt
+    # verschlüsselt.
+    portal_adresse: Mapped[str | None] = mapped_column(String(300))
+    portal_schluessel: Mapped[str | None] = mapped_column(Text)
+    portal_aktiv: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
+    portal_konten: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
+    portal_anfragen: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
+    # Nummer des letzten verarbeiteten Ereignisses aus dem Portal
+    # Datenschutzhinweis, den das Portal anzeigt. Leer: ein kurzer technischer Standardtext.
+    portal_datenschutz: Mapped[str | None] = mapped_column(Text)
+    portal_ereignis_nr: Mapped[int] = mapped_column(BigInteger, server_default="0", default=0)
+    portal_abgleich_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    portal_fehler: Mapped[str | None] = mapped_column(String(300))
     # Scan-Eingang: Belege aus einem Ordner übernehmen, in den der Scanner speichert
     scan_aktiv: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
     scan_letzter_lauf: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

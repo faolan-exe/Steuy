@@ -56,6 +56,7 @@
     <div class="karte-kopf"><h2>Kundenportal</h2></div>
     <div class="karte-inhalt">
       <p class="hinweis">Jede E-Mail zu Rechnung, Angebot, Lieferschein oder Mahnung bekommt einen persönlichen Link. Darüber sieht dein Kunde den Beleg mit Status, lädt PDF und E-Rechnung herunter, bezahlt per QR-Code und nimmt Angebote mit einem Klick an. Du siehst am Beleg, ob er den Link geöffnet hat.</p>
+      {% if portal_getrennt %}<div class="meldung">Das getrennte Kundenportal ist verbunden (<a href="{{ url_for('portal.einstellungen') }}">Einstellungen → Kundenportal</a>). Die Links zeigen dorthin, die in steuy eingebauten Kundenseiten sind abgeschaltet. Die öffentliche Adresse von steuy wird dafür nicht gebraucht.</div>{% endif %}
       {{ feld(formular.kundenportal) }}
       {{ feld(formular.kundenportal_plz, hinweis="Schützt, falls eine Mail weitergeleitet wird. Nach 5 falschen Versuchen ist der Link 15 Minuten gesperrt.") }}
       {{ feld(formular.oeffentliche_adresse, hinweis="Unter dieser Adresse muss steuy aus dem Internet erreichbar sein, mit HTTPS. Am sichersten gibst du nach außen nur die Pfade /k/ und /static/ frei (siehe Hilfe-Website unter „Kundenportal“).") }}

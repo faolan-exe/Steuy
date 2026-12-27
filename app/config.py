@@ -63,6 +63,8 @@ class Config:
     # Wie groß eine Anfrage sein darf, regelt app/web/anfrage.py je Seite (1 MB, Uploads mehr)
     # Shop-Abruf auch zu Adressen im eigenen Netz erlauben (Standard: nur ins Internet)
     SHOP_INTERN = os.environ.get("SHOP_INTERN") == "1"
+    # Nur zum Entwickeln: Kundenportal auf demselben Rechner ohne https zulassen
+    PORTAL_HTTP_LOKAL = os.environ.get("PORTAL_HTTP_LOKAL") == "1"
     # Texterkennung für Fotos und Scans (braucht Tesseract), mit TEXTERKENNUNG=0 abschalten
     TEXTERKENNUNG = os.environ.get("TEXTERKENNUNG", "1") != "0"
     # Ordner, in den der Scanner speichert (Scan-Eingang). Im Docker-Betrieb /daten/scan-eingang.

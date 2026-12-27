@@ -39,8 +39,11 @@ jobs:
       - run: uv sync --locked
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
+      - name: Kundenportal für die Tests der Anbindung holen
+        # tests/test_portalabgleich.py prüft den Abgleich gegen das echte Portal
+        run: git clone --depth 1 https://github.com/skyplayser/Steuy-Kundenportal.git "$RUNNER_TEMP/kundenportal"
       - name: Tests
-        run: uv run pytest
+        run: STEUY_PORTAL_PFAD="$RUNNER_TEMP/kundenportal" uv run pytest
       - name: Bekannte Lücken in den Abhängigkeiten
         # Schlägt fehl, sobald es für ein verwendetes Paket eine Lücke mit verfügbarem Fix gibt
         run: |

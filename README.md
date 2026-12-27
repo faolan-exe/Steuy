@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.14.0" src="https://img.shields.io/badge/Version-0.14.0-0f7c80"></a>
+  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.15.0" src="https://img.shields.io/badge/Version-0.15.0-0f7c80"></a>
   <img alt="Status: Alpha" src="https://img.shields.io/badge/Status-Alpha-c62828">
   <a href="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="E-Rechnung: ZUGFeRD und XRechnung" src="https://img.shields.io/badge/E--Rechnung-ZUGFeRD%20%C2%B7%20XRechnung-2f6fb6">
@@ -144,6 +144,18 @@ bekommst sofort eine Mail und siehst am Beleg, wann der Link geöffnet wurde.
 - Die Seiten erscheinen in keiner Suchmaschine und geben beim Weiterklicken nichts preis.
 - Dafür braucht steuy eine öffentliche https-Adresse. Wie du **nur das Portal** nach außen freigibst und der Rest im Heimnetz
   bleibt, steht in [docs/kundenportal.md](docs/kundenportal.md). Ohne Adresse verschickt steuy die Mails wie bisher ohne Link.
+
+### Kundenportal als eigener Dienst
+
+Wer steuy selbst gar nicht ins Internet stellen will, nimmt das **[steuy-Kundenportal](https://github.com/skyplayser/Steuy-Kundenportal)**: ein eigener kleiner Dienst, der getrennt
+von der Buchhaltung läuft, zum Beispiel auf einem gemieteten Server. Nur steuy baut Verbindungen auf. Es schiebt freigegebene
+Belege ins Portal und holt ab, was Kunden dort getan haben. Wird das Portal angegriffen, ist die Buchhaltung nicht erreichbar.
+
+- **Angebote mit Unterschrift:** Der Kunde unterschreibt beim Annehmen mit Finger, Stift oder Maus.
+- **„Ich habe bezahlt“:** Der Kunde meldet die Überweisung, du bestätigst sie, indem du den Zahlungseingang erfasst.
+- **Kundenkonto oder Gast:** Mit Konto sieht der Kunde alle seine Rechnungen, Angebote und Zahlungen und kann Angebote
+  anfragen. Angemeldet wird ohne Passwort, mit einem Code per E-Mail. Je Kundennummer gibt es ein Konto.
+- Ohne verbundenes Portal bleibt alles wie oben beschrieben. Einrichtung: [docs/kundenportal-dienst.md](docs/kundenportal-dienst.md).
 
 ## E-Rechnung
 
@@ -292,7 +304,7 @@ Beides läuft auch in der CI. Regeln für Beiträge: [CONTRIBUTING.md](CONTRIBUT
 |---|---|---|
 | [Thin Client, ohne Vorkenntnisse](docs/thinclient.md) | [Häufige Fragen](docs/faq.md) | [Roadmap](docs/roadmap.md) |
 | [Proxmox-Container](docs/lxc.md) | [E-Rechnung](docs/e-rechnung.md) | [Umfang und Ziele](docs/ziel.md) |
-| [Betrieb, Sicherung, Wiederherstellung](docs/betrieb.md) | [Kundenportal](docs/kundenportal.md) | [Aufbau und Datenmodell](docs/architektur.md) |
+| [Betrieb, Sicherung, Wiederherstellung](docs/betrieb.md) | [Kundenportal](docs/kundenportal.md), [als eigener Dienst](docs/kundenportal-dienst.md) | [Aufbau und Datenmodell](docs/architektur.md) |
 | | [Wiederkehrende Rechnungen](docs/wiederkehrend.md) | [Fachregeln: GoBD, EÜR, Mahnwesen …](docs/domain/) |
 | | [Drucklayout](docs/drucklayout.md) | [Entscheidungen (ADR)](docs/adr/) |
 | | [KI: Belege und Chat-Hilfe](docs/ki.md) | |

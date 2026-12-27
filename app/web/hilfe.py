@@ -379,6 +379,25 @@ BEGRIFFE = {
         "aus einer CSV-Datei übernehmen. Belege und Buchungen alter Jahre bleiben im alten "
         "Programm bzw. in dessen Export, die musst du dort aufbewahren."
     ),
+    "kundenportal_getrennt": (
+        "Ein eigener kleiner Dienst für deine Kunden, getrennt von steuy. Nur das Portal steht "
+        "im Internet. steuy ruft es von innen an: Es schiebt freigegebene Belege hinein und "
+        "holt ab, was Kunden getan haben. Das Portal kann steuy nicht erreichen."
+    ),
+    "kundenkonto": (
+        "Mit einem Kundenkonto sieht der Kunde im Kundenportal alle seine Rechnungen, Angebote "
+        "und Zahlungen. Er meldet sich ohne Passwort an, mit einem Code per E-Mail. Je "
+        "Kundennummer gibt es ein Konto, und nur, wenn die E-Mail-Adresse bei genau einem "
+        "Kunden steht."
+    ),
+    "zahlungsmeldung": (
+        "Der Kunde sagt im Kundenportal Bescheid, dass er überwiesen hat. Das bucht nichts: "
+        "Bezahlt ist die Rechnung erst, wenn du den Eingang gesehen und die Zahlung erfasst hast."
+    ),
+    "kundenanfragen": (
+        "Kunden mit Kundenkonto können im Kundenportal ein Angebot anfragen. Die Anfrage "
+        "landet hier, und du bekommst eine E-Mail. Der Text stammt vom Kunden."
+    ),
     "kundenlink": (
         "Ein persönlicher Link für deinen Kunden. Er steht automatisch in der E-Mail. Darüber "
         "sieht der Kunde den Beleg, lädt PDF und E-Rechnung herunter, bezahlt per QR-Code und "

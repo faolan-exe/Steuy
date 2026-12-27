@@ -52,6 +52,11 @@ class Kontakt(db.Model):
     notiz: Mapped[str | None] = mapped_column(Text)
     archiviert: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
     mahnsperre: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
+    # Kundenportal: seit wann es ein Kundenkonto gibt, und ob dieser Kunde keins haben soll
+    portal_konto_seit: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    portal_konto_gesperrt: Mapped[bool] = mapped_column(
+        Boolean, server_default=false(), default=False
+    )
     erstellt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -250,13 +250,17 @@ def _detailseite(rechnung: Rechnung, formular: ZahlungFormular, status: int = 20
 
 
 def _portal(rechnung: Rechnung) -> dict:
-    from app.services import kundenportal
+    from app.services import kundenportal, portalabgleich
 
     link = None if rechnung.ist_entwurf else kundenportal.aktueller_link(rechnung)
     gewerbe = aktuelles_gewerbe()
+    getrennt = kundenportal.getrennt(gewerbe)
     return {
         "eingeschaltet": bool(gewerbe and gewerbe.kundenportal),
-        "adresse": kundenportal.oeffentliche_adresse(),
+        # Mit verbundenem Kundenportal zeigen die Links dorthin, sonst auf steuy selbst
+        "getrennt": getrennt,
+        "adresse": gewerbe.portal_adresse if getrennt else kundenportal.oeffentliche_adresse(),
+        "meldung": portalabgleich.meldung_zu(rechnung) if rechnung.ist_rechnung else None,
         "link": link,
         # Wer den Link kennt, kann als Kunde auftreten (Angebot annehmen). Deshalb sieht ihn
         # nur, wer Belege auch versenden darf. Alle anderen sehen nur, dass es ihn gibt.
@@ -270,9 +274,10 @@ def _portal(rechnung: Rechnung) -> dict:
 @braucht_recht(Recht.RECHNUNGEN_VERSENDEN)
 def kundenlink_neu(rechnung_id: int):
     """Link erzeugen oder (falls schon einer besteht) sperren und durch einen neuen ersetzen."""
-    from app.services import kundenportal
+    from app.services import kundenportal, portalabgleich
 
     rechnung = _rechnung(rechnung_id)
+    alter = kundenportal.aktueller_link(rechnung)
     try:
         kundenportal.neuer_link(rechnung, current_user.id)
     except kundenportal.PortalFehler as fehler:
@@ -280,6 +285,13 @@ def kundenlink_neu(rechnung_id: int):
     else:
         db.session.commit()
         flash("Neuer Kundenlink erzeugt.")
+        # Getrenntes Kundenportal: sofort hinüber, damit der gesperrte Link dort gleich nicht
+        # mehr gilt. Das wartet höchstens ein paar Sekunden.
+        if not portalabgleich.ersetze_link(rechnung, alter.id if alter else None):
+            flash(
+                "Das Kundenportal ist gerade nicht erreichbar. Der alte Link gilt dort noch, "
+                "bis der Abgleich wieder klappt."
+            )
     return redirect(url_for("rechnungen.detail", rechnung_id=rechnung.id) + "#kundenlink")
 
 

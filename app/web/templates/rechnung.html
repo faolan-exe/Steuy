@@ -87,7 +87,7 @@
     <div class="karte-kopf" id="kundenlink"><h2>Kundenlink{{ hilfe("kundenlink") }}</h2></div>
     <div class="karte-inhalt kundenlink">
       {% if not portal.eingeschaltet %}
-      <p class="hinweis">Das Kundenportal ist aus. {% if darf("einstellungen") %}<a href="{{ url_for('einstellungen.rechnungen') }}#portal-einstellungen">Einschalten</a>{% endif %}</p>
+      <p class="hinweis">Kundenlinks sind aus. {% if darf("einstellungen") %}<a href="{{ url_for('einstellungen.rechnungen') }}#portal-einstellungen">Einschalten</a>{% endif %}</p>
       {% elif not portal.adresse %}
       <p class="hinweis">Damit Kunden den Link öffnen können, braucht steuy eine öffentliche Adresse. {% if darf("einstellungen") %}<a href="{{ url_for('einstellungen.rechnungen') }}#portal-einstellungen">Jetzt eintragen</a>{% endif %}</p>
       {% elif portal.link %}
@@ -103,7 +103,12 @@
       <p class="hinweis">
         {% if portal.link.zuletzt_abgerufen %}Vom Kunden angesehen: {{ portal.link.abrufe }}×, zuletzt {{ portal.link.zuletzt_abgerufen | datum_zeit }}.{% else %}Noch nicht angesehen.{% endif %}
         {% if portal.link.entschieden_am %}<br>Online {{ "angenommen" if r.status == "angenommen" else "abgelehnt" }} am {{ portal.link.entschieden_am | datum_zeit }}{% if portal.link.entschieden_von %} von {{ portal.link.entschieden_von }}{% endif %}.{% if portal.link.kommentar %} Nachricht: „{{ portal.link.kommentar }}“{% endif %}{% endif %}
+        {% if r.belegart == "angebot" and r.unterschrift_verlangt and not portal.link.entschieden_am %}<br>Beim Annehmen ist eine Unterschrift verlangt.{% endif %}
       </p>
+      {% if portal.link.unterschrift_sha256 %}
+      <p class="hinweis">Unterschrift des Kunden (im Kundenportal gezeichnet{% if portal.link.entschieden_adresse %}, von der Adresse {{ portal.link.entschieden_adresse }}{% endif %}):</p>
+      <a href="{{ url_for('portal.unterschrift', rechnung_id=r.id) }}" target="_blank" rel="noopener"><img class="unterschrift-bild" src="{{ url_for('portal.unterschrift', rechnung_id=r.id) }}" alt="Unterschrift von {{ portal.link.entschieden_von or 'Kunde' }}" width="320" height="107"></a>
+      {% endif %}
       {% if darf("rechnungen_versenden") %}
       <form method="post" action="{{ url_for('rechnungen.kundenlink_neu', rechnung_id=r.id) }}" data-bestaetigen="Den bisherigen Link sperren und einen neuen erzeugen? Der alte Link funktioniert danach nicht mehr." data-bestaetigen-knopf="Neuen Link erzeugen">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -126,6 +131,20 @@
   {% if r.ist_rechnung %}
   <section class="karte" id="zahlungen">
     <div class="karte-kopf"><h2>Zahlungen{{ hilfe("zahlungen") }}</h2></div>
+    {% if portal.meldung %}
+    <div class="karte-inhalt" id="zahlungsmeldung">
+      <div class="meldung warnung">
+        <p><strong>Der Kunde meldet: am {{ portal.meldung.datum | datum }} bezahlt</strong> ({{ portal.meldung.betrag_cent | euro }}, gemeldet {{ portal.meldung.gemeldet_am | datum_zeit }} im Kundenportal).{% if portal.meldung.hinweis %} Sein Hinweis: „{{ portal.meldung.hinweis }}“{% endif %}</p>
+        <p>Das ist nur ein Hinweis. Sieh auf dem Konto nach: Ist das Geld da, erfasse unten die Zahlung, damit ist die Meldung bestätigt. Ist es nicht da, verwirf sie.</p>
+      </div>
+      {% if darf("zahlungen") %}
+      <form method="post" action="{{ url_for('portal.meldung_verwerfen', rechnung_id=r.id, meldung_id=portal.meldung.id) }}" class="abstand-oben" data-bestaetigen="Die Zahlungsmeldung verwerfen? Der Kunde sieht im Portal, dass die Zahlung nicht gefunden wurde, und kann sie erneut melden." data-bestaetigen-knopf="Verwerfen">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="knopf knopf-text" type="submit">Geld ist nicht angekommen: Meldung verwerfen</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
     {% if r.zahlungen %}
     <div class="tabellenrahmen">
       <table class="tabelle">

@@ -10,6 +10,17 @@ steuy ist für das eigene Netz gebaut, lässt sich aber so betreiben, dass es au
 4. Nach jedem Update auf *Einstellungen → Update* sehen: Steht dort „Sicherheit: bitte prüfen“, tun, was da steht.
 5. Sicherungen an einen zweiten Ort kopieren (siehe [Betrieb](betrieb.md)).
 
+## Muss steuy überhaupt ins Internet?
+
+Oft nicht. Zwei Gründe gibt es dafür, und für beide gibt es einen Weg, bei dem die Buchhaltung zu Hause bleibt:
+
+| Du willst | Besserer Weg |
+|---|---|
+| unterwegs selbst auf steuy zugreifen | ein VPN ins eigene Netz (z. B. WireGuard, oft im Router eingebaut) |
+| dass Kunden Belege online sehen, Angebote annehmen, Zahlungen melden | das [Kundenportal als eigener Dienst](kundenportal-dienst.md): Nur das Portal steht im Internet, steuy ruft es von innen an |
+
+Steht steuy trotzdem im Internet, gilt der Rest dieser Seite.
+
 ## Was steuy absichert
 
 **Anmeldung**

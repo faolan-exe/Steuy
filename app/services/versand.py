@@ -84,6 +84,12 @@ def sende_beleg(
         gesendet_von=nutzer_id,
     )
     link = portal_link(rechnung)
+    if link:
+        # Getrenntes Kundenportal: Der Beleg soll dort liegen, bevor die Mail mit dem Link
+        # ankommt. Klappt das gerade nicht, holt es der Abgleich im Hintergrund nach.
+        from app.services.portalabgleich import schiebe_beleg
+
+        schiebe_beleg(rechnung)
     art = "mahnung" if mahnung else rechnung.belegart
     # Steht der Portal-Link (noch) im Text, gibt es ihn in der HTML-Fassung als Knopf
     html = als_html(text, link, KNOPF_TEXTE.get(art, "Ansehen")) if link and link in text else None

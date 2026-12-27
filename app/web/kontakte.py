@@ -22,6 +22,12 @@ bp = Blueprint("kontakte", __name__, url_prefix="/kontakte")
 FILTER = {"alle": "Alle", "kunden": "Kunden", "lieferanten": "Lieferanten"}
 
 
+def _konto_moeglich(kontakt: Kontakt) -> bool:
+    from app.services.portalabgleich import email_eindeutig
+
+    return bool(kontakt.ist_kunde and email_eindeutig(kontakt))
+
+
 def _kontakt(kontakt_id: int) -> Kontakt:
     return db.session.get(Kontakt, kontakt_id) or abort(404)
 
@@ -101,7 +107,11 @@ def neu():
 def detail(kontakt_id: int):
     kontakt = _kontakt(kontakt_id)
     return render_template(
-        "kontakt.html", kontakt=kontakt, typ=typ_von(kontakt), u=uebersicht(kontakt)
+        "kontakt.html",
+        kontakt=kontakt,
+        typ=typ_von(kontakt),
+        u=uebersicht(kontakt),
+        konto_moeglich=_konto_moeglich(kontakt),
     )
 
 

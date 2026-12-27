@@ -604,6 +604,19 @@ class ShopFormular(FlaskForm):
     )
 
 
+class PortalFormular(FlaskForm):
+    portal_adresse = StringField("Adresse des Kundenportals", [Optional(), Length(max=300)])
+    portal_schluessel = PasswordField(
+        "Kopplungsschlüssel", [Optional(), Length(max=200)], render_kw={"autocomplete": "off"}
+    )
+    portal_aktiv = BooleanField("Kundenportal einschalten: Links in E-Mails zeigen auf das Portal")
+    portal_datenschutz = TextAreaField(
+        "Datenschutzhinweis im Portal", [Optional(), Length(max=20000)]
+    )
+    portal_konten = BooleanField("Kunden dürfen ein Kundenkonto anlegen")
+    portal_anfragen = BooleanField("Kunden mit Konto dürfen Angebote anfragen")
+
+
 class AnlagegutFormular(FlaskForm):
     bezeichnung = StringField("Bezeichnung", [DataRequired(PFLICHT), Length(max=200)])
     art = RadioField(

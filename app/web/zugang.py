@@ -118,7 +118,10 @@ def registriere_zugang(app: Flask) -> None:
         def darf_ich(recht: str) -> bool:
             return current_user.is_authenticated and darf(current_user, Recht(recht))
 
-        daten = {"gewerbe": aktuelles_gewerbe(), "darf": darf_ich}
+        from app.services.kundenportal import getrennt
+
+        gewerbe = aktuelles_gewerbe()
+        daten = {"gewerbe": gewerbe, "darf": darf_ich, "portal_getrennt": getrennt(gewerbe)}
         angemeldet = bool(current_user) and current_user.is_authenticated
         if angemeldet and darf(current_user, Recht.EINSTELLUNGEN):
             from app.services.update import hinweis

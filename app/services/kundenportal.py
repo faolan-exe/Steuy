@@ -48,8 +48,19 @@ def oeffentliche_adresse() -> str:
     return (adresse or "").strip().rstrip("/")
 
 
+def getrennt(gewerbe=None) -> bool:
+    """Das getrennte Kundenportal ist verbunden und eingeschaltet (docs/kundenportal-dienst.md): Die
+    Links zeigen dann dorthin, und die eingebauten Seiten unter /k/ sind abgeschaltet."""
+    gewerbe = gewerbe or aktuelles_gewerbe()
+    return bool(
+        gewerbe and gewerbe.portal_aktiv and gewerbe.portal_adresse and gewerbe.portal_schluessel
+    )
+
+
 def aktiv() -> bool:
     gewerbe = aktuelles_gewerbe()
+    if getrennt(gewerbe):
+        return bool(gewerbe.kundenportal)
     return bool(gewerbe and gewerbe.kundenportal and oeffentliche_adresse())
 
 
@@ -98,8 +109,13 @@ def link_fuer(rechnung: Rechnung, nutzer_id: int | None = None) -> Kundenlink:
 
 def url(link: Kundenlink) -> str | None:
     schluessel = entschluessele(link.schluessel_geheim)
+    if not schluessel:
+        return None
+    gewerbe = aktuelles_gewerbe()
+    if getrennt(gewerbe):
+        return f"{gewerbe.portal_adresse.rstrip('/')}/b/{schluessel}"
     basis = oeffentliche_adresse()
-    if not schluessel or not basis:
+    if not basis:
         return None
     return f"{basis}/k/{schluessel}"
 
@@ -136,9 +152,10 @@ def finde(schluessel: str) -> Kundenlink | None:
     """Nur aktive Links zu festgeschriebenen Belegen. Unbekannt und gesperrt sehen gleich aus."""
     if not schluessel or len(schluessel) > 100:
         return None
-    # Portal ausgeschaltet heißt: Kein Link geht mehr, auch keiner aus alten Mails
+    # Portal ausgeschaltet heißt: Kein Link geht mehr, auch keiner aus alten Mails. Ist das
+    # getrennte Kundenportal verbunden, gibt es die Seiten hier in steuy gar nicht mehr.
     gewerbe = aktuelles_gewerbe()
-    if not gewerbe or not gewerbe.kundenportal:
+    if not gewerbe or not gewerbe.kundenportal or getrennt(gewerbe):
         return None
     link = db.session.execute(
         select(Kundenlink).where(Kundenlink.schluessel_hash == _hash(schluessel))
@@ -292,8 +309,19 @@ def kann_entscheiden(rechnung: Rechnung, heute: date | None = None) -> bool:
     )
 
 
-def entscheide(link: Kundenlink, angenommen: bool, name: str, kommentar: str) -> None:
-    """Der Kunde nimmt ein Angebot an oder lehnt es ab. Danach ist es nicht mehr änderbar."""
+def entscheide(
+    link: Kundenlink,
+    angenommen: bool,
+    name: str,
+    kommentar: str,
+    adresse: str | None = None,
+    unterschrift: bytes | None = None,
+    zeitpunkt: datetime | None = None,
+) -> None:
+    """Der Kunde nimmt ein Angebot an oder lehnt es ab. Danach ist es nicht mehr änderbar.
+    Kommt die Entscheidung aus dem getrennten Kundenportal, bringt sie die Adresse des Kunden,
+    den Zeitpunkt und gegebenenfalls die Unterschrift (ein geprüftes Bild) mit."""
+    from app.services import ablage
     from app.services.rechnungen import sperre
 
     # Zeile sperren: Bei zwei gleichzeitigen Klicks (annehmen und ablehnen) gewinnt genau einer
@@ -304,10 +332,18 @@ def entscheide(link: Kundenlink, angenommen: bool, name: str, kommentar: str) ->
     name = " ".join((name or "").split())[:200]
     if angenommen and not name:
         raise PortalFehler("Bitte geben Sie Ihren Namen an.")
+    if angenommen and angebot.unterschrift_verlangt and not unterschrift:
+        raise PortalFehler("Dieses Angebot braucht eine Unterschrift.")
+    if adresse is None:
+        adresse = request.remote_addr if request else None
+    # Erst jetzt, nach allen Prüfungen, kommt die Unterschrift in die Ablage
+    unterschrift_sha256 = ablage.speichere(unterschrift) if angenommen and unterschrift else None
     angebot.status = "angenommen" if angenommen else "abgelehnt"
-    link.entschieden_am = datetime.now(UTC)
+    link.entschieden_am = zeitpunkt or datetime.now(UTC)
     link.entschieden_von = name or None
     link.kommentar = (kommentar or "").strip()[:2000] or None
+    link.unterschrift_sha256 = unterschrift_sha256
+    link.entschieden_adresse = (adresse or "")[:60] or None
     protokolliere(
         f"angebot_{angebot.status}_online",
         objekt_typ="rechnung",
@@ -315,7 +351,9 @@ def entscheide(link: Kundenlink, angenommen: bool, name: str, kommentar: str) ->
         details={
             "name": link.entschieden_von,
             "kommentar": link.kommentar,
-            "ip": request.remote_addr if request else None,
+            "ip": link.entschieden_adresse,
+            "unterschrift": unterschrift_sha256,
+            "pdf": angebot.pdf_sha256,
         },
     )
     db.session.commit()

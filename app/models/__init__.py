@@ -14,6 +14,7 @@ from app.models.kundenlink import Kundenlink
 from app.models.mahnung import Mahnstufe, Mahnung, Mahnvorlage
 from app.models.nutzer import Nutzer, Wiederherstellungscode
 from app.models.passkey import Passkey
+from app.models.portal import Kundenanfrage, PortalCode, PortalStand, Zahlungsmeldung
 from app.models.protokoll import Protokoll
 from app.models.rechnung import (
     BELEGARTEN,
@@ -29,6 +30,10 @@ from app.models.wiederkehrend import WiederkehrendePosition, WiederkehrendeRechn
 from app.models.zahlung import Skonto, Zahlung
 
 __all__ = [
+    "Kundenanfrage",
+    "PortalCode",
+    "PortalStand",
+    "Zahlungsmeldung",
     "Drucklayout",
     "Kundenlink",
     "AfaVorgabe",

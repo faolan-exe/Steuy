@@ -35,6 +35,23 @@
       {% if kontakt.leitweg_id %}<dt>Leitweg-ID</dt><dd>{{ kontakt.leitweg_id }}</dd>{% endif %}
       {% if kontakt.mahnsperre %}<dt>Mahnsperre</dt><dd>Dieser Kontakt wird nicht gemahnt.</dd>{% endif %}
       {% if kontakt.notiz %}<dt>Notiz (intern)</dt><dd class="notiz">{{ kontakt.notiz }}</dd>{% endif %}
+      {% if portal_getrennt and gewerbe.portal_konten and kontakt.ist_kunde %}
+      <dt>Kundenkonto{{ hilfe("kundenkonto") }}</dt>
+      <dd>
+        {% if kontakt.portal_konto_gesperrt %}gesperrt
+        {% elif kontakt.portal_konto_seit %}angelegt am {{ kontakt.portal_konto_seit | datum_zeit }}
+        {% elif not kontakt.email %}nicht möglich (keine E-Mail-Adresse hinterlegt)
+        {% elif not konto_moeglich %}nicht möglich (dieselbe E-Mail-Adresse steht bei einem weiteren Kunden)
+        {% else %}noch keins (wird dem Kunden beim nächsten Link angeboten){% endif %}
+        {% if darf("stammdaten") and not kontakt.archiviert %}
+        <form method="post" action="{{ url_for('portal.kundenkonto', kontakt_id=kontakt.id) }}" class="inline"{% if not kontakt.portal_konto_gesperrt %} data-bestaetigen="Das Kundenkonto für diesen Kunden sperren? Ein bestehendes Konto endet beim nächsten Abgleich. Seine Belege erreicht er weiter über die Links in deinen E-Mails." data-bestaetigen-knopf="Sperren"{% endif %}>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if kontakt.portal_konto_gesperrt %}<button class="knopf knopf-text" type="submit">Wieder erlauben</button>
+          {% else %}<input type="hidden" name="sperren" value="1"><button class="knopf knopf-text" type="submit">Sperren</button>{% endif %}
+        </form>
+        {% endif %}
+      </dd>
+      {% endif %}
     </dl>
   </section>
   <section class="karte">

@@ -46,6 +46,7 @@ def create_app(config: type[Config] = Config) -> Flask:
         ki,
         kontakte,
         kundenportal,
+        portal,
         profil,
         protokoll,
         rechnungen,
@@ -75,6 +76,7 @@ def create_app(config: type[Config] = Config) -> Flask:
     app.register_blueprint(rundgang.bp)
     app.register_blueprint(wiederkehrend.bp)
     app.register_blueprint(kundenportal.bp)
+    app.register_blueprint(portal.bp)
     app.register_blueprint(protokoll.bp)
     registriere_filter(app)
 
@@ -131,6 +133,26 @@ def create_app(config: type[Config] = Config) -> Flask:
     def scan_dienst():
         """Dauerlauf: alle 30 Sekunden den Scan-Eingang prüfen (Zeitplan-Container)."""
         from app.services.scaneingang import dienst
+
+        dienst()
+
+    @app.cli.command("portal-abgleich")
+    def portal_abgleich():
+        """Einmal mit dem Kundenportal abgleichen (siehe docs/kundenportal-dienst.md)."""
+        from app.services import portalabgleich
+
+        if not portalabgleich.verbunden():
+            print("Das Kundenportal ist nicht verbunden oder ausgeschaltet.")
+            return
+        try:
+            print(portalabgleich.gleiche_ab().text())
+        except portalabgleich.PortalFehler as fehler:
+            raise SystemExit(f"Abgleich fehlgeschlagen: {fehler}") from fehler
+
+    @app.cli.command("portal-dienst")
+    def portal_dienst():
+        """Dauerlauf: Belege ins Kundenportal schieben, Kundenaktionen abholen."""
+        from app.services.portalabgleich import dienst
 
         dienst()
 

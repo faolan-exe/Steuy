@@ -25,6 +25,49 @@
 <section class="karte"><div class="karte-inhalt"><p class="leer">Alles erledigt. Hier erscheint, was noch eine Entscheidung braucht.</p></div></section>
 {% endif %}
 
+{% if offen.zahlungsmeldungen %}
+<section class="karte abstand-unten" id="zahlungsmeldungen">
+  <div class="karte-kopf"><h2>Vom Kunden als bezahlt gemeldet{{ hilfe("zahlungsmeldung") }}</h2></div>
+  <div class="karte-inhalt"><p class="hinweis">Diese Kunden haben im Kundenportal „Ich habe bezahlt“ gemeldet. Sieh auf dem Konto nach: Ist das Geld da, öffne die Rechnung und erfasse die Zahlung. Sonst verwirf die Meldung dort.</p></div>
+  <div class="tabellenrahmen">
+    <table class="tabelle klickbar">
+      <thead><tr><th>Rechnung</th><th>Kunde</th><th>Bezahlt am (laut Kunde)</th><th>Hinweis</th><th class="rechts">Betrag</th></tr></thead>
+      <tbody>
+        {% for m in offen.zahlungsmeldungen %}
+        <tr>
+          <td><a class="zeilenlink" href="{{ url_for('rechnungen.detail', rechnung_id=m.rechnung_id) }}#zahlungen">{{ m.rechnung.nummer }}</a></td>
+          <td>{{ kunde(m.rechnung) }}</td>
+          <td>{{ m.datum | datum }}</td>
+          <td>{{ m.hinweis or "" }}</td>
+          <td class="rechts betrag">{{ m.betrag_cent | euro }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if offen.anfragen %}
+<section class="karte abstand-unten" id="anfragen">
+  <div class="karte-kopf"><h2>Anfragen von Kunden{{ hilfe("kundenanfragen") }}</h2></div>
+  <div class="tabellenrahmen">
+    <table class="tabelle klickbar">
+      <thead><tr><th>Betreff</th><th>Kunde</th><th>Eingegangen</th></tr></thead>
+      <tbody>
+        {% for a in offen.anfragen %}
+        <tr>
+          <td><a class="zeilenlink" href="{{ url_for('portal.anfragen') }}#anfrage-{{ a.id }}">{{ a.betreff or "Anfrage" }}</a></td>
+          <td>{{ a.kontakt.name }}</td>
+          <td>{{ a.eingegangen_am | datum_zeit }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
 {% if offen.mahnungen %}
 <section class="karte abstand-unten">
   <div class="karte-kopf"><h2>Mahnung fällig{{ hilfe("mahnungen") }}</h2></div>

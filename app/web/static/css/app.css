@@ -788,6 +788,9 @@ select.feld { appearance: auto; }
 .angaben dt { margin-top: 0.75rem; color: var(--text-leise); font-size: 0.78rem; }
 .angaben dd { margin: 0.1rem 0 0; }
 .angaben .notiz { white-space: pre-line; }
+.kundentext { white-space: pre-line; overflow-wrap: anywhere; }
+form.inline { display: inline; margin-left: 0.5rem; }
+.unterschrift-bild { display: block; max-width: 320px; width: 100%; height: auto; margin-top: 0.5rem; border: 1px solid var(--linie); border-radius: var(--radius); }
 
 .auswahl { display: flex; gap: 1.5rem; margin: 0.25rem 0 0.5rem; }
 .auswahl label { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }

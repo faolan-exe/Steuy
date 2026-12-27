@@ -114,6 +114,7 @@ def lies_formular(formular: MultiDict) -> Eingabe:
         qr_ueberweisung=formular.get("qr_ueberweisung") == "y",
         skonto_bp=skonto_bp,
         skonto_tage=skonto_tage,
+        unterschrift_verlangt=formular.get("unterschrift_verlangt") == "y",
     )
 
     indizes = sorted(int(m.group(1)) for k in formular if (m := _POSITION.match(k)))
@@ -250,6 +251,7 @@ def entwurfsstand(rechnung) -> str:
             "skonto_bp",
             "skonto_tage",
             "qr_ueberweisung",
+            "unterschrift_verlangt",
         ]
         if hasattr(rechnung, spalte)
     }

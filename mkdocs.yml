@@ -66,6 +66,7 @@ nav:
       - Wiederkehrende Rechnungen: wiederkehrend.md
       - E-Rechnung erzeugen: e-rechnung.md
       - Kundenportal: kundenportal.md
+      - Kundenportal als eigener Dienst: kundenportal-dienst.md
       - Anmelden mit Passkey: passkeys.md
       - Rundgang: rundgang.md
       - Drucklayout: drucklayout.md

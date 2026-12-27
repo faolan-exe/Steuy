@@ -8,6 +8,9 @@ Jede E-Mail zu einer Rechnung, einem Angebot, einem Lieferschein oder einer Mahn
 - ein **Angebot annehmen oder ablehnen**, mit Namen und einer Nachricht an dich
 - Zahlungserinnerungen zur Rechnung abrufen
 
+!!! tip "Lieber getrennt von der Buchhaltung?"
+    Sollen deine Kunden mehr können (Kundenkonto, Unterschrift, Zahlung melden) oder soll steuy selbst gar nicht aus dem Internet erreichbar sein, nimm das [Kundenportal als eigenen Dienst](kundenportal-dienst.md). Die Seiten hier sind dann abgeschaltet, die Links zeigen aufs Portal.
+
 Du siehst am Beleg unter **Kundenlink**, ob und wann der Kunde den Link geöffnet hat. Nimmt er ein Angebot an, bekommst du eine Mail und kannst daraus mit einem Klick die Rechnung erstellen.
 
 ## Einschalten

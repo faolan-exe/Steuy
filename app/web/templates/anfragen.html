@@ -1,0 +1,36 @@
+{% extends "basis.html" %}
+{% block titel %}Anfragen – steuy{% endblock %}
+{% block inhalt %}
+<div class="seitenkopf">
+  <h1>Anfragen{{ hilfe("kundenanfragen") }}</h1>
+  <a class="knopf knopf-text" href="{{ url_for('angebote.angebote') }}">Zu den Angeboten</a>
+</div>
+{% if not anfragen %}
+<section class="karte"><div class="karte-inhalt"><p class="leer">Noch keine Anfragen. Kunden mit Kundenkonto können im Kundenportal ein Angebot anfragen{% if not verbunden %} (dafür muss das Kundenportal verbunden sein){% endif %}.</p></div></section>
+{% endif %}
+{% for a in anfragen %}
+<section class="karte abstand-unten" id="anfrage-{{ a.id }}">
+  <div class="karte-kopf">
+    <h2>{{ a.betreff or "Anfrage" }}</h2>
+    {% if a.status == "neu" %}<span class="status status-orange">neu</span>{% else %}<span class="status status-aus">erledigt</span>{% endif %}
+  </div>
+  <div class="karte-inhalt">
+    <p class="hinweis">Von <a href="{{ url_for('kontakte.detail', kontakt_id=a.kontakt_id) }}">{{ a.kontakt.name }}</a> (Kundennummer {{ a.kontakt.kundennummer }}), {{ a.eingegangen_am | datum_zeit }}. Vom Kunden eingegeben:</p>
+    <p class="kundentext">{{ a.text }}</p>
+    <div class="aktionen abstand-oben">
+      {% if darf("entwuerfe") and not a.kontakt.archiviert %}
+      <form method="post" action="{{ url_for('angebote.angebot_neu') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="kontakt_id" value="{{ a.kontakt_id }}">
+        <button class="knopf{% if a.status == 'neu' %} knopf-primaer{% endif %}" type="submit">Angebot schreiben</button>
+      </form>
+      <form method="post" action="{{ url_for('portal.anfrage_erledigt', anfrage_id=a.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if a.status == "neu" %}<button class="knopf" type="submit">Erledigt</button>
+        {% else %}<input type="hidden" name="offen" value="1"><button class="knopf knopf-text" type="submit">Wieder öffnen</button>{% endif %}
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

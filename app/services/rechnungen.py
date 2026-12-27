@@ -62,6 +62,8 @@ class Kopfdaten:
     qr_ueberweisung: bool
     skonto_bp: int = 0
     skonto_tage: int | None = None
+    # Angebot: Unterschrift im Kundenportal verlangen
+    unterschrift_verlangt: bool = False
 
 
 @dataclass
@@ -150,12 +152,19 @@ def speichere_entwurf(
             daten.update(empfaenger_aus_kontakt(kontakt))
     elif not kopf.kontakt_id and rechnung.kontakt_id is None and kopf.empfaenger_name:
         # Kunde eingetippt statt ausgewählt: Gibt es genau diesen Kunden schon, verbinden.
-        # Die eingetippte Anschrift bleibt.
+        # Die eingetippte Anschrift bleibt. Verbunden wird nur, wenn auch die Postleitzahl
+        # dieselbe ist: Zwei Leute können gleich heißen, und ein verbundener Beleg erscheint
+        # im Kundenkonto dieses Kunden.
         from app.services.kontakte import gleichnamige_kontakte
 
+        def plz(wert: str | None) -> str:
+            return "".join((wert or "").split()).upper()
+
         treffer = [k for k in gleichnamige_kontakte(kopf.empfaenger_name) if k.ist_kunde]
-        if len(treffer) == 1:
+        if len(treffer) == 1 and plz(kopf.empfaenger_plz) == plz(treffer[0].plz):
             daten["kontakt_id"] = treffer[0].id
+    if rechnung.belegart != "angebot":
+        daten["unterschrift_verlangt"] = False  # unterschrieben wird nur beim Annehmen
     for feld, wert in daten.items():
         setattr(rechnung, feld, wert)
 

@@ -100,6 +100,10 @@ def erfasse_zahlung(
     )
     if skonto and rechnung.offen_cent > 0:
         _buche_skonto(rechnung, zahlung, nutzer_id)
+    # Hatte der Kunde im Portal „bezahlt“ gemeldet, ist das mit der erfassten Zahlung bestätigt
+    from app.services.portalabgleich import bestaetige_meldungen
+
+    bestaetige_meldungen(rechnung, nutzer_id)
     db.session.commit()
     return zahlung
 
@@ -336,13 +340,19 @@ def zu_pruefen(heute: date | None = None) -> dict:
 
     jahreswechsel = kandidaten(heute)
     from app.services.anlagen import ohne_anlagegut
+    from app.services.portalabgleich import anfragen as kundenanfragen
+    from app.services.portalabgleich import offene_meldungen
     from app.services.versand import nicht_verschickt
 
+    zahlungsmeldungen = offene_meldungen()
+    anfragen = kundenanfragen(nur_neue=True)
     anlagen_fehlen = ohne_anlagegut()
     versand_fehlt = nicht_verschickt()
     shop_freigabe = zur_freigabe()
     shop_hinweise = offene_hinweise()
     return {
+        "zahlungsmeldungen": zahlungsmeldungen,
+        "anfragen": anfragen,
         "jahreswechsel": jahreswechsel,
         "anlagen_fehlen": anlagen_fehlen,
         "versand_fehlt": versand_fehlt,
@@ -360,6 +370,8 @@ def zu_pruefen(heute: date | None = None) -> dict:
         "offene_ausgaben": offene_ausgaben,
         "offene_einnahmen": offene_einnahmen,
         "anzahl": len(offene)
+        + len(zahlungsmeldungen)
+        + len(anfragen)
         + len(jahreswechsel)
         + len(anlagen_fehlen)
         + len(versand_fehlt)

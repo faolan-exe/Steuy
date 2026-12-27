@@ -1,0 +1,75 @@
+{% extends "basis.html" %}
+{% from "formular.html" import feld, haken %}
+{% from "einstellungen_reiter.html" import reiter with context %}
+{% block titel %}Kundenportal – Einstellungen – steuy{% endblock %}
+{% block inhalt_klasse %}schmal{% endblock %}
+{% block inhalt %}
+<div class="seitenkopf">
+  <h1>Einstellungen</h1>
+</div>
+{{ reiter("portal.einstellungen") }}
+<form method="post" novalidate>
+  {{ formular.csrf_token }}
+  <section class="karte">
+    <div class="karte-kopf"><h2>Kundenportal{{ hilfe("kundenportal_getrennt") }}</h2></div>
+    <div class="karte-inhalt">
+      <p class="hinweis">Das Kundenportal ist ein eigener, kleiner Dienst, der getrennt von steuy im Internet steht. Deine Kunden sehen dort ihre Belege, nehmen Angebote an (auf Wunsch mit Unterschrift), melden Zahlungen und können ein Kundenkonto anlegen. steuy selbst bleibt im eigenen Netz: Es schiebt freigegebene Belege ins Portal und holt ab, was Kunden dort getan haben. Wird das Portal angegriffen, ist die Buchhaltung nicht erreichbar.</p>
+      <p>
+        {% if verbunden %}<span class="status status-an">verbunden und eingeschaltet</span>
+        {% elif eingerichtet %}<span class="status status-orange">verbunden, aber ausgeschaltet</span>
+        {% else %}<span class="status status-aus">nicht verbunden</span>{% endif %}
+        {% if g_.portal_abgleich_am %}<span class="hinweis">Letzter Abgleich: {{ g_.portal_abgleich_am | datum_zeit }}</span>{% endif %}
+      </p>
+      {% if verbunden and not g_.kundenportal %}<div class="meldung warnung">Deine E-Mails enthalten gerade keinen Link: Unter <a href="{{ url_for('einstellungen.rechnungen') }}#portal-einstellungen">Einstellungen → Rechnungen</a> ist „Link zum Kundenportal in jede E-Mail einfügen“ ausgeschaltet.</div>{% endif %}
+      {% if g_.portal_fehler %}<div class="meldung warnung">Beim letzten Abgleich: {{ g_.portal_fehler }}</div>{% endif %}
+      <div class="feldraster">
+        {{ feld(formular.portal_adresse, klasse="ganz", hinweis="Zum Beispiel https://portal.meinefirma.de. Nur https.") }}
+        {{ feld(formular.portal_schluessel, klasse="ganz", hinweis=("Leer lassen, um den gespeicherten zu behalten." if g_.portal_schluessel else "Zeigt das Portal auf seinem Rechner: docker compose exec portal cat /daten/kopplung")) }}
+      </div>
+      {{ haken(formular.portal_aktiv) }}
+      {% if not eingerichtet %}<p class="hinweis">Solange kein Kundenportal verbunden ist, bleibt alles wie bisher: Kundenlinks öffnen die Seiten, die in steuy eingebaut sind (Einstellungen → Rechnungen).</p>{% endif %}
+    </div>
+  </section>
+  <section class="karte abstand-oben">
+    <div class="karte-kopf"><h2>Kundenkonten</h2></div>
+    <div class="karte-inhalt">
+      <p class="hinweis">Mit einem Kundenkonto sieht ein Kunde alle seine Rechnungen, Angebote und Zahlungen an einem Ort. Angeboten wird es ihm, wenn er einen Link aus deiner E-Mail öffnet: Konto anlegen oder als Gast weiter. Je Kundennummer gibt es ein Konto. Angemeldet wird ohne Passwort, mit einem Code, den steuy an die beim Kunden hinterlegte E-Mail-Adresse schickt.</p>
+      {{ haken(formular.portal_konten) }}
+      {{ haken(formular.portal_anfragen) }}
+      {% if konten %}<p class="hinweis">{{ konten }} {{ "Kunde hat" if konten == 1 else "Kunden haben" }} ein Kundenkonto. Am Kontakt kannst du ein Konto sperren.</p>{% endif %}
+    </div>
+  </section>
+  <section class="karte abstand-oben">
+    <div class="karte-kopf"><h2>Datenschutzhinweis</h2></div>
+    <div class="karte-inhalt">
+      <p class="hinweis">Das Portal zeigt unten auf jeder Seite „Impressum“ und „Datenschutz“. Das Impressum entsteht aus deinen Firmendaten. Für den Datenschutzhinweis kannst du hier deinen eigenen Text eintragen. Lässt du das Feld leer, zeigt das Portal einen kurzen Standardtext, der beschreibt, was es technisch tut (welche Daten, welche Cookies). Ob das für dich reicht, kann steuy nicht beurteilen: Im Zweifel Rechtsberatung fragen.</p>
+      {{ feld(formular.portal_datenschutz, klasse="ganz") }}
+      <details class="abstand-oben"><summary>Standardtext ansehen</summary><p class="kundentext hinweis">{{ standard_datenschutz }}</p></details>
+    </div>
+  </section>
+  <div class="formular-fuss">
+    <button type="submit" class="knopf knopf-primaer">Speichern</button>
+  </div>
+</form>
+{% if eingerichtet %}
+<div class="formular-fuss">
+  <form method="post" action="{{ url_for('portal.pruefen') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="knopf">Verbindung prüfen</button></form>
+  {% if verbunden %}
+  <form method="post" action="{{ url_for('portal.abgleich') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="knopf">Jetzt abgleichen</button></form>
+  <form method="post" action="{{ url_for('portal.abgleich') }}" data-bestaetigen="Alle freigegebenen Belege noch einmal ins Portal übertragen? Das ist nur nötig, wenn dort etwas fehlt." data-bestaetigen-knopf="Alles neu übertragen"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="alles" value="1"><button type="submit" class="knopf knopf-text">Alles neu übertragen</button></form>
+  {% endif %}
+</div>
+{% endif %}
+<section class="karte abstand-oben">
+  <div class="karte-kopf"><h2>So richtest du es ein</h2></div>
+  <div class="karte-inhalt">
+    <ol class="schritte">
+      <li>Das Kundenportal auf einem eigenen kleinen Server oder Container installieren (Anleitung im Repository <a href="https://github.com/skyplayser/Steuy-Kundenportal" target="_blank" rel="noopener noreferrer">steuy-Kundenportal</a>). Nicht auf demselben Rechner wie steuy.</li>
+      <li>Dort eine Adresse mit https einrichten, z. B. portal.meinefirma.de.</li>
+      <li>Adresse und Kopplungsschlüssel hier eintragen, speichern, „Verbindung prüfen“.</li>
+      <li>Einschalten. Ab dann zeigen die Links in deinen E-Mails auf das Portal, und der Abgleich läuft von selbst.</li>
+    </ol>
+    <p class="hinweis">Am Angebot kannst du danach „Unterschrift anfordern“ wählen. Meldet ein Kunde eine Zahlung, erscheint sie unter „Zu prüfen“: Gebucht wird erst, wenn du den Eingang gesehen und die Zahlung erfasst hast.</p>
+  </div>
+</section>
+{% endblock %}

@@ -32,6 +32,9 @@ class Kundenlink(db.Model):
     entschieden_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     entschieden_von: Mapped[str | None] = mapped_column(String(200))
     kommentar: Mapped[str | None] = mapped_column(Text)
+    # Unterschrift aus dem Kundenportal (PNG in der Ablage) und woher die Entscheidung kam
+    unterschrift_sha256: Mapped[str | None] = mapped_column(String(64))
+    entschieden_adresse: Mapped[str | None] = mapped_column(String(60))
 
     rechnung: Mapped["Rechnung"] = relationship()  # noqa: F821
 
