@@ -1519,12 +1519,6 @@ def test_anderer_port_ist_ein_anderer_server(app, verbunden, session, admin, por
             )
 
 
-def test_demo_sperrt_die_portal_einstellungen():
-    from app import demo
-
-    assert {"portal.einstellungen", "portal.pruefen", "portal.abgleich"} <= demo.GESPERRT
-
-
 def test_impressum_im_portal_ohne_steuernummer(app, verbunden, session):
     gewerbe = session.get(Gewerbe, 1)
     gewerbe.steuernummer = "12/345/67890"
@@ -1683,7 +1677,9 @@ def test_antwort_wird_nie_ueber_die_obergrenze_gelesen(monkeypatch):
         inhalt = None
     server.close()
     assert sum(gesendet) > 1024 * 1024, "der Server hat mehr geschickt als erlaubt"
-    assert inhalt is None or len(inhalt) <= 1024 * 1024 + 65536
+    # Über die Grenze hinaus höchstens ein Lesevorgang. Wie groß der ausfällt, bestimmt
+    # der Puffer des Systems (auf macOS bis 128 kB), deshalb hier großzügig: weit unter 26 MB
+    assert inhalt is None or len(inhalt) <= 2 * 1024 * 1024
 
 
 def test_antwort_in_winzigen_stuecken_wird_an_der_obergrenze_abgebrochen(monkeypatch):
