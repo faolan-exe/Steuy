@@ -1,9 +1,10 @@
 {% extends "basis.html" %}
 {% from "icons.html" import icon %}
 {% from "positionen_teil.html" import positionsbereich %}
+{% from "teile.html" import kundenoption %}
 {% set nav_aktiv = "angebote" if r.belegart == "angebot" else "rechnungen" %}
 {% block titel %}{{ r.belegname }} bearbeiten – steuy{% endblock %}
-{% block inhalt_klasse %}mittel{% endblock %}
+{% block inhalt_klasse %}belegeditor{% endblock %}
 {% macro fehler_von(name) %}{% if fehler.get(name) %}<div class="feldfehler">{{ fehler[name] }}</div>{% endif %}{% endmacro %}
 {% macro eingabe(name, label, wert, typ="text", klasse="", attrs="") -%}
 <div class="feldgruppe {{ klasse }}{% if fehler.get(name) %} hat-fehler{% endif %}">
@@ -38,12 +39,11 @@
         <div class="feldgruppe ganz">
           <select class="feld" id="kontakt_id" name="kontakt_id">
             <option value="">– Kunde wählen –</option>
-            {% macro kundenoption(k, waehlbar=True) %}<option value="{{ k.id }}" {% if waehlbar and r.kontakt_id == k.id %}selected{% endif %} data-name="{{ k.briefname }}" data-zusatz="{{ k.adresszusatz or '' }}" data-strasse="{{ k.strasse or '' }}" data-plz="{{ k.plz or '' }}" data-ort="{{ k.ort or '' }}" data-land="{{ k.land or 'Deutschland' }}">{{ k.name }} ({{ k.kundennummer }})</option>{% endmacro %}
             {% if zuletzt %}
-            <optgroup label="Zuletzt verwendet">{% for k in zuletzt %}{{ kundenoption(k, False) }}{% endfor %}</optgroup>
-            <optgroup label="Alle Kunden">{% for k in kunden %}{{ kundenoption(k) }}{% endfor %}</optgroup>
+            <optgroup label="Zuletzt verwendet">{% for k in zuletzt %}{{ kundenoption(k) }}{% endfor %}</optgroup>
+            <optgroup label="Alle Kunden">{% for k in kunden %}{{ kundenoption(k, r.kontakt_id) }}{% endfor %}</optgroup>
             {% else %}
-            {% for k in kunden %}{{ kundenoption(k) }}{% endfor %}
+            {% for k in kunden %}{{ kundenoption(k, r.kontakt_id) }}{% endfor %}
             {% endif %}
           </select>
           <label class="feldlabel" for="kontakt_id">Kunde</label>

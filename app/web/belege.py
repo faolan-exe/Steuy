@@ -5,6 +5,7 @@ from flask import (
     Blueprint,
     Response,
     abort,
+    current_app,
     flash,
     redirect,
     render_template,
@@ -19,7 +20,7 @@ from app.domain.rollen import Recht
 from app.domain.zahlung import ZAHLUNGSARTEN, ZahlungUngueltig
 from app.extensions import db
 from app.models import Beleg, Buchung, Kontakt
-from app.services import ablage
+from app.services import ablage, belegliste, ki, ki_belege
 from app.services.ablage import AblageBeschaedigt
 from app.services.anlagen import abschreibung_sinnvoll, ueber_gwg_grenze
 from app.services.belege import (
@@ -46,6 +47,7 @@ from app.services.buchungen import (
     storniere,
     suche_buchungen,
 )
+from app.services.rechnungen import suche_rechnungen
 from app.services.rechte import darf
 from app.web.formulare import BuchungFormular, BuchungsZahlungFormular
 from app.web.rechte import braucht_recht
@@ -54,6 +56,7 @@ bp = Blueprint("belege", __name__)
 
 FILTER = {
     "pruefen": "Zu prüfen",
+    "alle": "Alle Belege",
     "ausgaben": "Ausgaben",
     "einnahmen": "Einnahmen",
     "entwuerfe": "Entwürfe",
@@ -70,11 +73,19 @@ def _buchung(buchung_id: int) -> Buchung:
     return db.session.get(Buchung, buchung_id) or abort(404)
 
 
+def _kontaktzeile(k: Kontakt) -> dict:
+    """Zweite Zeile im Auswahlfeld: Anschrift und Nummer (app/web/static/js/auswahl.js)."""
+    ort = " ".join(filter(None, (k.plz, k.ort)))
+    zeile = " · ".join(filter(None, (k.strasse, ort, str(k.nummer or ""))))
+    return {"data-zeile2": zeile, "data-symbol": "person"}
+
+
 def _formular(**vorbelegung) -> BuchungFormular:
     formular = BuchungFormular(**vorbelegung)
     kontakte = db.session.execute(select(Kontakt).where(Kontakt.archiviert.is_(False))).scalars()
-    formular.kontakt_id.choices = [("", "– kein Kontakt –")] + [
-        (str(k.id), k.name) for k in sorted(kontakte, key=lambda k: k.name.lower())
+    formular.kontakt_id.choices = [("", "– kein Kontakt –", {})] + [
+        (str(k.id), k.name, _kontaktzeile(k))
+        for k in sorted(kontakte, key=lambda k: k.name.lower())
     ]
     # Alle Kategorien stehen im Menü, damit der Wechsel zwischen Einnahme und Ausgabe ohne
     # Neuladen geht. Sichtbar sind nur die zur gewählten Art (app.js blendet beim Wechsel um).
@@ -173,6 +184,8 @@ def _formularseite(formular, beleg=None, buchung=None, hinweis=None, status=200)
         )
         if not (buchung and not buchung.ist_entwurf)
         else [],
+        ki_moeglich=bool(beleg and not buchung and beleg.mime in ki_belege.MIMES)
+        and ki.schluessel_da(),
         gwg_hinweis=formular.art.data == "ausgabe" and betrag >= GWG_HINWEIS_AB_CENT,
     ), status
 
@@ -186,23 +199,35 @@ def liste():
     neue = neue_belege()
     filter = request.args.get("filter") or ("pruefen" if neue else "ausgaben")
     filter = filter if filter in FILTER else "ausgaben"
-    belege, buchungen = [], []
     if filter == "pruefen":
-        belege = neue
+        zeilen = [belegliste.aus_beleg(b) for b in neue]
     elif filter == "verworfen":
-        belege = list(
-            db.session.execute(
-                select(Beleg).where(Beleg.verworfen).order_by(Beleg.hochgeladen_am.desc())
-            ).scalars()
-        )
+        verworfene = db.session.execute(
+            select(Beleg).where(Beleg.verworfen).order_by(Beleg.hochgeladen_am.desc())
+        ).scalars()
+        zeilen = [belegliste.aus_beleg(b) for b in verworfene]
+    elif filter == "alle":
+        # Eigene Rechnungen und Angebote zusammen mit allen Buchungen, wie in Lexware
+        zeilen = [
+            *(belegliste.aus_rechnung(r) for r in suche_rechnungen("alle")),
+            *(belegliste.aus_rechnung(r) for r in suche_rechnungen("alle", angebote=True)),
+            *(belegliste.aus_buchung(b) for b in suche_buchungen("alle")),
+        ]
     else:
-        buchungen = suche_buchungen(filter)
+        zeilen = [belegliste.aus_buchung(b) for b in suche_buchungen(filter)]
+    spalten = ("datum", "nummer", "partner", "betrag")
+    if filter not in ("pruefen", "verworfen"):
+        spalten += ("kategorie",)
+    ansicht = belegliste.lies_ansicht(request.args, spalten)
+    vorlage = "belege_tabelle.html" if request.headers.get("HX-Request") else "belege.html"
     return render_template(
-        "belege.html",
+        vorlage,
         filter=filter,
         filter_namen=FILTER,
-        belege=belege,
-        buchungen=buchungen,
+        zeilen=belegliste.anwenden(zeilen, ansicht),
+        ansicht=ansicht,
+        sortierungen=[(s, belegliste.SORTIERUNGEN[s]) for s in spalten],
+        naechste_richtung=belegliste.naechste_richtung,
         anzahl_neu=len(neue),
     )
 
@@ -217,13 +242,15 @@ def hochladen():
     neu = []
     for datei in dateien:
         try:
-            neu.append(lade_hoch(datei.filename, datei.read(), current_user.id))
+            neu.append(lade_hoch(datei.filename, datei.read(), current_user.id, mit_ki=True))
         except BelegVorhanden as fehler:
             db.session.rollback()
             flash(str(fehler))
         except BelegUngueltig as fehler:
             db.session.rollback()
             flash(str(fehler))
+    if any(b.ki_status == "wartet" for b in neu):
+        ki_belege.starte_im_hintergrund(current_app._get_current_object())
     if len(neu) == 1:
         return redirect(url_for("belege.beleg", beleg_id=neu[0].id))
     if neu:
@@ -274,13 +301,25 @@ def beleg(beleg_id: int):
             if vorschlag.get("betrag_cent")
             else "",
             # Belege mit Karte oder bar sind meist am Belegtag bezahlt
-            "bezahlt_am": vorschlag.get("belegdatum") or date.today(),
+            "bezahlt_am": vorschlag.get("bezahlt_am")
+            or vorschlag.get("belegdatum")
+            or date.today(),
+            "beschreibung": vorschlag.get("beschreibung"),
         }
+        if vorschlag.get("art"):
+            vorbelegung["art"] = vorschlag["art"]
         if vorschlag.get("zahlungsart"):
             # Auf dem Bon steht, dass schon bezahlt wurde (Karte, bar)
             vorbelegung["bereits_bezahlt"] = True
             vorbelegung["zahlungsart"] = vorschlag["zahlungsart"]
         formular = _formular(**vorbelegung)
+        gueltig = {
+            wert
+            for wert, _, attribute in formular.kategorie_id.choices
+            if not attribute.get("disabled")
+        }
+        if str(vorschlag.get("kategorie_id") or "") in gueltig:
+            formular.kategorie_id.data = str(vorschlag["kategorie_id"] or "")
         formular.betrag_cent = vorschlag.get("betrag_cent")
         hinweis = vorschlag.get("hinweis")
         if vorschlag.get("quelle"):
@@ -289,6 +328,7 @@ def beleg(beleg_id: int):
                 "zugferd": "der ZUGFeRD-Rechnung",
                 "text": "dem PDF-Text",
                 "ocr": "der Texterkennung",
+                "ki": "der KI-Erkennung",
             }.get(vorschlag["quelle"], "dem Beleg")
             hinweis = f"Felder aus {quelle} vorausgefüllt. Bitte prüfen." + (
                 f" {hinweis}" if hinweis else ""

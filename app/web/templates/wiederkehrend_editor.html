@@ -1,9 +1,10 @@
 {% extends "basis.html" %}
 {% from "icons.html" import icon %}
 {% from "positionen_teil.html" import positionsbereich %}
+{% from "teile.html" import kundenoption %}
 {% set nav_aktiv = "rechnungen" %}
 {% block titel %}Wiederkehrende Rechnung bearbeiten – steuy{% endblock %}
-{% block inhalt_klasse %}mittel{% endblock %}
+{% block inhalt_klasse %}belegeditor{% endblock %}
 {% macro fehler_von(name) %}{% if fehler.get(name) %}<div class="feldfehler">{{ fehler[name] }}</div>{% endif %}{% endmacro %}
 {% macro eingabe(name, label, wert, typ="text", klasse="", attrs="") -%}
 <div class="feldgruppe {{ klasse }}{% if fehler.get(name) %} hat-fehler{% endif %}">
@@ -63,9 +64,7 @@
         <div class="feldgruppe ganz">
           <select class="feld" id="kontakt_id" name="kontakt_id">
             <option value="">– Kunde wählen –</option>
-            {% for k in kunden %}
-            <option value="{{ k.id }}" {% if r.kontakt_id == k.id %}selected{% endif %} data-name="{{ k.briefname }}" data-zusatz="{{ k.adresszusatz or '' }}" data-strasse="{{ k.strasse or '' }}" data-plz="{{ k.plz or '' }}" data-ort="{{ k.ort or '' }}" data-land="{{ k.land or 'Deutschland' }}">{{ k.name }} ({{ k.kundennummer }})</option>
-            {% endfor %}
+            {% for k in kunden %}{{ kundenoption(k, r.kontakt_id) }}{% endfor %}
           </select>
           <label class="feldlabel" for="kontakt_id">Kunde</label>
           <div class="feldhinweis">Die Anschrift wird sofort aus dem Kontakt übernommen und lässt sich danach noch ändern.</div>

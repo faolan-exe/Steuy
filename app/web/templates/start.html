@@ -202,11 +202,11 @@
     <div class="karte-inhalt">
       <div class="kennzahlen">
         <div class="kennzahl">
-          <span class="bezeichnung"><span class="farbpunkt einnahme"></span>Einnahmen</span>
+          <span class="bezeichnung"><span class="legendenpunkt einnahme"></span>Einnahmen</span>
           <span class="wert">{{ uebersicht.einnahmen_cent | euro }}</span>
         </div>
         <div class="kennzahl">
-          <span class="bezeichnung"><span class="farbpunkt ausgabe"></span>Ausgaben</span>
+          <span class="bezeichnung"><span class="legendenpunkt ausgabe"></span>Ausgaben</span>
           <span class="wert">{{ uebersicht.ausgaben_cent | euro }}</span>
         </div>
         <div class="kennzahl">
@@ -214,20 +214,47 @@
           <span class="wert">{{ (uebersicht.einnahmen_cent - uebersicht.ausgaben_cent) | euro }}</span>
         </div>
       </div>
-      <svg class="diagramm" viewBox="0 0 720 260" role="img" aria-label="Einnahmen und Ausgaben je Monat, noch keine Daten">
-        {% for i in range(5) %}
-        <line class="achse" x1="40" x2="710" y1="{{ 20 + i * 50 }}" y2="{{ 20 + i * 50 }}"/>
-        {% endfor %}
-        {% for monat in ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"] %}
-        <text x="{{ 50 + loop.index0 * 59 }}" y="245" text-anchor="middle">{{ monat }}</text>
-        {% endfor %}
-        {% if uebersicht.linien %}
-        <polyline points="{{ uebersicht.linien.ausgaben }}" fill="none" stroke="var(--rot)" stroke-width="2.5" stroke-linejoin="round"/>
-        <polyline points="{{ uebersicht.linien.einnahmen }}" fill="none" stroke="var(--gruen)" stroke-width="2.5" stroke-linejoin="round"/>
-        {% else %}
-        <text x="375" y="125" text-anchor="middle" style="font-size: 14px">{{ "Noch keine Zahlungseingänge" if uebersicht.ansicht == "zahlung" else "Noch keine Belege" }}</text>
-        {% endif %}
-      </svg>
+      {% set dia = uebersicht.diagramm %}
+      {% if dia %}
+      <div class="diagrammkasten" data-diagramm tabindex="0" role="group" aria-label="Einnahmen und Ausgaben je Monat. Mit den Pfeiltasten von Monat zu Monat.">
+        <svg class="diagramm" viewBox="0 0 720 300" aria-hidden="true">
+          <defs>
+            <linearGradient id="verlauf-einnahmen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="verlauf-einnahmen" stop-opacity="0.28"/><stop offset="1" class="verlauf-einnahmen" stop-opacity="0.02"/></linearGradient>
+            <linearGradient id="verlauf-ausgaben" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="verlauf-ausgaben" stop-opacity="0.22"/><stop offset="1" class="verlauf-ausgaben" stop-opacity="0.02"/></linearGradient>
+          </defs>
+          {% for y, text in dia.striche %}
+          <line class="achse{{ ' grundlinie' if y == dia.null }}" x1="74" x2="702" y1="{{ y }}" y2="{{ y }}"/>
+          <text x="64" y="{{ y + 4 }}" text-anchor="end">{{ text }}</text>
+          {% endfor %}
+          {% for m in dia.monate %}<text x="{{ m.x }}" y="290" text-anchor="middle">{{ m.name }}</text>{% endfor %}
+          <path d="{{ dia.flaechen.ausgaben }}" fill="url(#verlauf-ausgaben)"/>
+          <path d="{{ dia.flaechen.einnahmen }}" fill="url(#verlauf-einnahmen)"/>
+          <line class="diagramm-zeiger" x1="0" x2="0" y1="14" y2="266"/>
+          <path class="kurve ausgaben" d="{{ dia.linien.ausgaben }}"/>
+          <path class="kurve einnahmen" d="{{ dia.linien.einnahmen }}"/>
+          {% for m in dia.monate if m.sichtbar %}
+          <g data-monat="{{ m.name }} {{ uebersicht.jahr }}" data-x="{{ m.x }}" data-einnahmen="{{ m.einnahmen | euro }}" data-ausgaben="{{ m.ausgaben | euro }}" data-differenz="{{ (m.einnahmen - m.ausgaben) | euro }}">
+            <circle class="punkt ausgaben" cx="{{ m.x }}" cy="{{ m.y_ausgaben }}" r="4.5"/>
+            <circle class="punkt einnahmen" cx="{{ m.x }}" cy="{{ m.y_einnahmen }}" r="4.5"/>
+          </g>
+          {% endfor %}
+        </svg>
+        <div class="diagramm-karte" aria-live="polite" hidden>
+          <strong data-feld="monat"></strong>
+          <span><i class="legendenpunkt einnahme"></i>Einnahmen</span><b data-feld="einnahmen"></b>
+          <span><i class="legendenpunkt ausgabe"></i>Ausgaben</span><b data-feld="ausgaben"></b>
+          <span class="differenz">{{ "Gewinn" if uebersicht.ansicht == "zahlung" else "Differenz" }}</span><b data-feld="differenz"></b>
+        </div>
+      </div>
+      <table class="unsichtbar">
+        <caption>Einnahmen und Ausgaben je Monat {{ uebersicht.jahr }}</caption>
+        <thead><tr><th>Monat</th><th>Einnahmen</th><th>Ausgaben</th></tr></thead>
+        <tbody>{% for m in dia.monate if m.sichtbar %}<tr><th>{{ m.name }}</th><td>{{ m.einnahmen | euro }}</td><td>{{ m.ausgaben | euro }}</td></tr>{% endfor %}</tbody>
+      </table>
+      <script src="{{ url_for('static', filename='js/diagramm.js') }}" defer></script>
+      {% else %}
+      <p class="diagramm-leer">{{ "Noch keine Zahlungseingänge" if uebersicht.ansicht == "zahlung" else "Noch keine Belege" }}</p>
+      {% endif %}
       {% if uebersicht.ansicht == "zahlung" %}
       <p class="hinweis">Gewinn nach Zahlungsdatum (Zuflussprinzip) im gewählten Jahr, so zählt er für die EÜR.</p>
       {% else %}

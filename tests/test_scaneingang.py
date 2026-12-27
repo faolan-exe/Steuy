@@ -545,10 +545,10 @@ def test_unerwarteter_fehler_blockiert_den_eingang_nicht(app, session, scan, mon
 
     echt = belege.lade_hoch
 
-    def absturz(name, inhalt, nutzer_id):
+    def absturz(name, inhalt, nutzer_id, **weitere):
         if name.startswith("a-boese"):
             raise RuntimeError("präparierte Datei")
-        return echt(name, inhalt, nutzer_id)
+        return echt(name, inhalt, nutzer_id, **weitere)
 
     monkeypatch.setattr(belege, "lade_hoch", absturz)
     ablegen(scan, "a-boese.pdf", pdf("eins"))

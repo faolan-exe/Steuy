@@ -50,7 +50,7 @@ def _ocr(bild: Image.Image) -> str:
     return pytesseract.image_to_string(_vorbereiten(bild), lang=_sprachen(), timeout=ZEITLIMIT)
 
 
-def _oeffne_bild(inhalt: bytes) -> Image.Image | None:
+def oeffne_bild(inhalt: bytes) -> Image.Image | None:
     """Öffnet ein Bild, ohne es schon zu entpacken, und prüft, wie viel Speicher das Entpacken
     bräuchte. Die Maße stehen im Dateikopf: Ein kleines Bild mit riesigen Maßen bräuchte sonst
     Gigabytes."""
@@ -85,20 +85,20 @@ def massstab(breite_pt: float, hoehe_pt: float) -> float:
 
 # Immer nur eine Erkennung zur selben Zeit je Prozess: Sie braucht viel Speicher, und die
 # PDF-Bibliothek (PDFium) darf nicht aus zwei Threads zugleich benutzt werden.
-_EINZELN = threading.Lock()
+EINZELN = threading.Lock()
 
 
 def erkenne(mime: str, inhalt: bytes) -> str | None:
     if not verfuegbar():
         return None
-    with _EINZELN:
+    with EINZELN:
         return _erkenne(mime, inhalt)
 
 
 def _erkenne(mime: str, inhalt: bytes) -> str | None:
     try:
         if mime.startswith("image/"):
-            bild = _oeffne_bild(inhalt)
+            bild = oeffne_bild(inhalt)
             if bild is None:
                 return None
             text = _ocr(bild)

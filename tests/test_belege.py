@@ -1,4 +1,5 @@
 import io
+import re
 from datetime import date
 from pathlib import Path
 
@@ -107,7 +108,8 @@ def test_lieferant_wird_kontakt_zugeordnet(angemeldet, session, admin):
     hochladen(angemeldet, ("abo.xml", (DATEIEN / "zugferd_cii.xml").read_bytes()))
     beleg = session.execute(select(Beleg)).scalar_one()
     seite = angemeldet.get(f"/belege/{beleg.id}").get_data(as_text=True)
-    assert f'<option selected value="{lieferant.id}">' in seite
+    gewaehlt = [o for o in re.findall(r"<option[^>]*>", seite) if " selected" in o]
+    assert any(f'value="{lieferant.id}"' in o for o in gewaehlt)
 
 
 def test_doppelt_und_ungueltig(angemeldet, session):
@@ -433,7 +435,7 @@ def test_liste_und_dashboard(angemeldet, session, admin):
     assert "Software Abo AG" in liste and "49,90 €" in liste
     start = angemeldet.get("/").get_data(as_text=True)
     assert "49,90 €" in start  # Ausgaben in der Übersicht
-    assert "var(--rot)" in start  # Ausgabenlinie im Diagramm
+    assert 'class="kurve ausgaben"' in start  # Ausgabenlinie im Diagramm
 
 
 def test_gwg_hinweis(angemeldet, session):

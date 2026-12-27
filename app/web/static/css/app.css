@@ -1347,3 +1347,169 @@ form.wird-gesendet button[type="submit"], form.wird-gesendet button:not([type]) 
 .kundenteil > summary small { font-weight: 400; color: var(--text-leise); margin-left: 0.4rem; }
 .sofort-bezahlt { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: 0.5rem; }
 .sofort-bezahlt .feld { width: auto; padding: 0.4rem 0.6rem; }
+
+/* ---------- Auswahlfelder mit Suche (auswahl.js) ---------- */
+
+.wahlfeld { position: relative; width: 100%; }
+.wahlfeld .feld { padding-right: 2.2rem; text-overflow: ellipsis; }
+.wahlfeld .feld[readonly] { cursor: pointer; }
+.wahlfeld.mit-leeren .feld { padding-right: 3.9rem; }
+.wahlfeld .feld::placeholder { color: var(--text-leise); opacity: 1; }
+.wahlfeld:focus-within + .feldlabel { color: var(--gruen); }
+/* Das echte <select> bleibt für das Formular da, zu sehen ist es nicht */
+select.wahl-quelle { position: absolute; inset: auto 0 0 0; width: 100%; height: 1px; min-width: 0 !important; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.wahl-pfeil { position: absolute; top: 0; right: 0; width: 2.2rem; height: 100%; cursor: pointer; }
+.wahl-pfeil::after { content: ""; position: absolute; top: calc(50% - 0.35rem); left: calc(50% - 0.3rem); width: 0.5rem; height: 0.5rem; border-right: 2px solid var(--text-leise); border-bottom: 2px solid var(--text-leise); transform: rotate(45deg); }
+.wahl-leeren { position: absolute; top: 50%; right: 2.1rem; width: 1.6rem; height: 1.6rem; transform: translateY(-50%); border: 0; border-radius: 50%; background: none; color: var(--text-leise); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.wahl-leeren:hover { background: var(--hintergrund); color: var(--text); }
+.wahl-leeren[hidden] { display: none; }
+
+.wahlliste {
+  position: fixed;
+  z-index: 60;
+  border: 1px solid var(--linie);
+  border-radius: 6px;
+  background: var(--karte);
+  color: var(--text);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+  overflow: hidden;
+}
+.wahlliste[hidden] { display: none; }
+.wahlliste ul { position: relative; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.wahlliste [role="option"] { display: flex; align-items: center; gap: 0.85rem; min-height: 2.5rem; padding: 0.5rem 0.9rem; cursor: pointer; }
+.wahlliste [role="option"].aktiv { background: var(--gruen-hell); }
+.wahlliste [aria-selected="true"] strong { color: var(--gruen); }
+.wahl-texte { display: grid; min-width: 0; }
+.wahl-texte strong { font-size: 0.92rem; font-weight: 600; overflow-wrap: anywhere; }
+.wahl-texte small { color: var(--text-leise); font-size: 0.8rem; overflow-wrap: anywhere; }
+.wahlliste mark { background: var(--gelb-hell); color: inherit; border-radius: 2px; }
+.wahl-symbol { flex: none; width: 1.35rem; height: 1.35rem; color: var(--text-leise); fill: currentColor; }
+.wahl-symbol-artikel { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.wahl-gruppe { padding: 0.5rem 0.9rem 0.15rem; color: var(--text-leise); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
+.wahlliste-fuss { padding: 0.35rem 0.9rem; border-top: 1px solid var(--linie); color: var(--text-leise); font-size: 0.75rem; }
+.wahlliste-fuss[hidden] { display: none; }
+
+.jahreswahl .wahlfeld { width: 13rem; }
+.jahreswahl .wahlfeld .feld { width: 100%; padding-right: 2rem; }
+.artikelwahl .wahlfeld { width: 22rem; max-width: 100%; }
+.artikelwahl .wahlfeld .feld { min-width: 0; }
+.sofort-bezahlt .wahlfeld { width: 12rem; }
+.sofort-bezahlt .wahlfeld .feld { width: 100%; padding-right: 2rem; }
+
+/* ---------- Ort zur Postleitzahl (plz.js) ---------- */
+
+.ortswahl { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.4rem; font-size: 0.78rem; color: var(--text-leise); }
+.ortswahl button { padding: 0.15rem 0.55rem; border: 1px solid var(--linie); border-radius: 999px; background: var(--karte); color: var(--gruen); font: inherit; cursor: pointer; }
+.ortswahl button:hover { background: var(--gruen-hell); }
+
+/* ---------- Listen: Suche und Sortieren ---------- */
+
+.sortierwahl { flex: 0 0 13rem; }
+.spaltenkopf { display: inline-flex; align-items: center; gap: 0.3rem; color: inherit; text-decoration: none; white-space: nowrap; }
+.spaltenkopf:hover, .spaltenkopf.aktiv { color: var(--gruen); }
+.spaltenkopf .pfeil { font-size: 0.8em; opacity: 0.45; }
+.spaltenkopf.aktiv .pfeil, .spaltenkopf:hover .pfeil { opacity: 1; }
+.listenzahl { margin: 0; padding: 0.6rem 1rem; }
+
+/* ---------- Belegeditor: nutzt die Breite der Seite ---------- */
+
+.inhalt.belegeditor { max-width: 96rem; }
+.inhalt.mittel { max-width: 80rem; }
+.belegeditor .editor-kopf { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2.5rem; }
+.editor-kopf > .feldraster { align-content: start; }
+.belegeditor .positionsfelder { grid-template-columns: minmax(0, 5fr) 6rem 8rem 8rem 6.5rem 8rem; }
+@media (max-width: 64rem) {
+  .belegeditor .editor-kopf { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
+  .belegeditor .positionsfelder { grid-template-columns: minmax(0, 3fr) 5rem 6rem 7rem 5.5rem 6.5rem; }
+}
+@media (max-width: 48rem) {
+  .belegeditor .editor-kopf { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .belegeditor .positionsfelder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sortierwahl { flex: 1 1 100%; }
+}
+
+/* ---------- Kurven im Dashboard (diagramm.js) ---------- */
+
+.legendenpunkt { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.45rem; border-radius: 50%; vertical-align: 0.05em; }
+.legendenpunkt.einnahme { background: var(--gruen); }
+.legendenpunkt.ausgabe { background: var(--rot); }
+.diagrammkasten { position: relative; margin-top: 1.25rem; border-radius: var(--radius); }
+.diagrammkasten:focus-visible { outline: 2px solid var(--gruen); outline-offset: 4px; }
+.diagrammkasten .diagramm { max-height: none; margin: 0; touch-action: pan-y; cursor: crosshair; }
+.diagramm .grundlinie { stroke: var(--text-leise); }
+.diagramm .kurve { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.diagramm .kurve.einnahmen, .diagramm .punkt.einnahmen { stroke: var(--gruen); }
+.diagramm .kurve.ausgaben, .diagramm .punkt.ausgaben { stroke: var(--rot); }
+.verlauf-einnahmen { stop-color: var(--gruen); }
+.verlauf-ausgaben { stop-color: var(--rot); }
+.diagramm .punkt { fill: var(--karte); stroke-width: 2.5; opacity: 0; transition: opacity 0.12s; }
+.diagramm .aktiv .punkt { opacity: 1; }
+.diagramm-zeiger { stroke: var(--text-leise); stroke-dasharray: 4 4; opacity: 0; }
+.diagramm-zeiger.sichtbar { opacity: 1; }
+.diagramm-karte { position: absolute; top: 0; display: grid; grid-template-columns: auto auto; gap: 0.3rem 1.2rem; align-items: center; padding: 0.65rem 0.9rem; border: 1px solid var(--linie); border-radius: 6px; background: var(--karte); box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); font-size: 0.85rem; pointer-events: none; white-space: nowrap; }
+.diagramm-karte[hidden] { display: none; }
+.diagramm-karte strong { grid-column: 1 / -1; padding-bottom: 0.3rem; border-bottom: 1px solid var(--linie); }
+.diagramm-karte span { color: var(--text-leise); }
+.diagramm-karte b { text-align: right; font-variant-numeric: tabular-nums; }
+.diagramm-karte .differenz { padding-left: 1.05rem; }
+.diagramm-leer { padding: 4rem 1rem; text-align: center; color: var(--text-leise); }
+.inhalt:has(#listensuche) { max-width: 90rem; }
+.diagrammkasten .diagramm text { font-size: 13px; }
+
+/* ---------- KI: Beleg wird gelesen ---------- */
+
+.ki-meldung [hidden] { display: none; }
+.ki-dreher { display: none; width: 0.95rem; height: 0.95rem; margin-right: 0.4rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.12em; }
+.ki-laeuft .ki-dreher { display: inline-block; animation: ki-dreht 0.9s linear infinite; }
+@keyframes ki-dreht { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ki-laeuft .ki-dreher { animation-duration: 3s; } }
+
+/* ---------- Chat-Hilfe (chat.js) ---------- */
+
+.sprunglink { position: absolute; left: -999px; top: 0; z-index: 90; padding: 0.6rem 1rem; background: var(--karte); color: var(--text); }
+.sprunglink:focus { left: 0; }
+main.inhalt:focus { outline: none; }
+.chat-hilfe { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 45; display: flex; flex-direction: column; align-items: flex-end; gap: 0.75rem; pointer-events: none; }
+.chat-hilfe > * { pointer-events: auto; }
+.chat-knopf { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border: 0; border-radius: 50%; background: var(--knopf-primaer); color: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); cursor: pointer; }
+.chat-knopf:hover { background: var(--knopf-primaer-hover); }
+.chat-knopf .icon { width: 1.6rem; height: 1.6rem; }
+.chat-fenster { display: flex; flex-direction: column; width: min(26rem, calc(100vw - 2rem)); height: min(38rem, calc(100vh - 8rem)); border: 1px solid var(--linie); border-radius: 10px; background: var(--karte); box-shadow: 0 10px 40px rgb(0 0 0 / 0.3); overflow: hidden; }
+.chat-fenster[hidden] { display: none; }
+.chat-fenster:has(.chat-einrichten) { height: auto; }
+.chat-kopf { display: flex; align-items: center; gap: 0.5rem; padding: 0.7rem 0.9rem; background: var(--leiste); color: #fff; }
+.chat-kopf strong { display: inline-flex; align-items: center; gap: 0.45rem; margin-right: auto; }
+.chat-kopf button { display: inline-grid; place-items: center; min-width: 2rem; height: 2rem; padding: 0 0.5rem; border: 0; border-radius: 6px; background: none; color: var(--leiste-text); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.chat-kopf button:hover { background: var(--leiste-hover); }
+.chat-hilfe.leer .chat-neu { visibility: hidden; }
+.chat-verlauf { flex: 1; display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; overflow-y: auto; overscroll-behavior: contain; }
+.chat-start { display: grid; gap: 0.5rem; justify-items: start; }
+.chat-start p { margin: 0 0 0.25rem; }
+.chat-start button { padding: 0.45rem 0.8rem; border: 1px solid var(--linie); border-radius: 999px; background: none; color: var(--gruen); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+.chat-start button:hover { background: var(--gruen-hell); }
+.chat-hilfe:not(.leer) .chat-start { display: none; }
+.chat-blase { max-width: 92%; padding: 0.6rem 0.85rem; border-radius: 10px; font-size: 0.92rem; overflow-wrap: anywhere; }
+.chat-blase.frage { align-self: flex-end; background: var(--gruen-hell); white-space: pre-line; }
+.chat-blase.antwort { align-self: flex-start; background: var(--hintergrund); }
+.chat-blase.fehler { margin: 0; background: var(--rot-hell); color: var(--rot); }
+.chat-blase > :first-child { margin-top: 0; }
+.chat-blase > :last-child { margin-bottom: 0; }
+.chat-blase p { margin: 0 0 0.6rem; }
+.chat-blase ul, .chat-blase ol { margin: 0 0 0.6rem; padding-left: 1.3rem; }
+.chat-warte { color: var(--text-leise); font-style: italic; }
+.chat-quellen { font-size: 0.78rem; color: var(--text-leise); }
+.chat-eingabe { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; padding: 0.75rem 0.9rem; border-top: 1px solid var(--linie); }
+.chat-eingabe textarea { padding: 0.5rem 0.65rem; border: 1px solid var(--feld-rand); border-radius: var(--radius); background: var(--karte); color: var(--text); font: inherit; font-size: 0.92rem; resize: none; }
+.chat-eingabe textarea:focus { outline: 2px solid var(--gruen); outline-offset: -1px; }
+.chat-eingabe small { grid-column: 1 / -1; color: var(--text-leise); font-size: 0.72rem; }
+.chat-eingabe .stopp, .chat-eingabe.laeuft .senden { display: none; }
+.chat-eingabe.laeuft .stopp { display: inline; }
+.chat-einrichten { display: grid; gap: 0.75rem; justify-items: start; padding: 1.1rem; }
+.chat-einrichten p { margin: 0; }
+/* Platz am Seitenende, damit das Symbol keine Knöpfe verdeckt */
+body:has(.chat-hilfe) main.inhalt { padding-bottom: 6rem; }
+@media (max-width: 48rem) {
+  .chat-hilfe { right: 0.75rem; bottom: 0.75rem; }
+  .chat-fenster { width: calc(100vw - 1.5rem); height: min(34rem, calc(100vh - 7rem)); }
+}
+@media print { .chat-hilfe, .wahlliste { display: none; } }

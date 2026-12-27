@@ -3,6 +3,10 @@
    das Formular wie früher an den Server (name="aktion"). #}
 {% from "icons.html" import icon %}
 
+{% macro _artikelzeile(a) -%}
+{{ a.preis_cent | euro }}{% if a.einheit %} je {{ a.einheit }}{% endif %}{% if a.beschreibung %} · {{ a.beschreibung | truncate(70) }}{% endif %}
+{%- endmacro %}
+
 {% macro _feld(name, label, wert, klasse, fehler) -%}
 <div class="feldgruppe {{ klasse }}{% if fehler.get(name) %} hat-fehler{% endif %}">
   <input class="feld" type="text" id="{{ name }}" name="{{ name }}" value="{{ wert if wert is not none else '' }}" placeholder=" " autocomplete="off">
@@ -63,14 +67,14 @@
 
 {% if artikelliste %}
 <datalist id="artikelvorschlaege">
-  {% for a in artikelliste %}<option value="{{ a.bezeichnung }}" data-id="{{ a.id }}" data-einheit="{{ a.einheit or '' }}" data-preis="{{ (a.preis_cent | euro)[:-2] }}" data-beschreibung="{{ a.beschreibung or '' }}">{{ (a.preis_cent | euro) }}</option>{% endfor %}
+  {% for a in artikelliste %}<option value="{{ a.bezeichnung }}" data-id="{{ a.id }}" data-einheit="{{ a.einheit or '' }}" data-preis="{{ (a.preis_cent | euro)[:-2] }}" data-beschreibung="{{ a.beschreibung or '' }}" data-zeile2="{{ _artikelzeile(a) }}">{{ (a.preis_cent | euro) }}</option>{% endfor %}
 </datalist>
 {% endif %}
 <div class="positionsaktionen">
   {% if artikelliste %}
   <div class="artikelwahl">
     <select class="feld" name="neuer_artikel" aria-label="Artikel auswählen">
-      {% for a in artikelliste %}<option value="{{ a.id }}">{{ a.bezeichnung }} – {{ a.preis_cent | euro }}</option>{% endfor %}
+      {% for a in artikelliste %}<option value="{{ a.id }}" data-titel="{{ a.bezeichnung }}" data-zeile2="{{ _artikelzeile(a) }}" data-suche="{{ a.beschreibung or '' }}" data-symbol="artikel">{{ a.bezeichnung }} – {{ a.preis_cent | euro }}</option>{% endfor %}
     </select>
     <button class="knopf" type="submit" name="aktion" value="artikel" data-neue-position="artikel-aus-liste">{{ icon("plus") }} Artikel</button>
   </div>

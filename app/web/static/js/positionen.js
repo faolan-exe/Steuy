@@ -224,6 +224,28 @@
     const menge = form.querySelector('[name="' + pre + 'menge"]');
     if (menge) menge.dispatchEvent(new Event("input", { bubbles: true }));
   }
+  // Ausdrücklich aus der Liste gewählt (auswahl.js): alles vom Artikel übernehmen, auch über
+  // vorhandene Werte. Nur die Menge bleibt.
+  document.addEventListener("artikel-gewaehlt", function (e) {
+    const liste = document.getElementById("artikelvorschlaege");
+    const feld = e.target;
+    if (!liste || !feld.form || !/-bezeichnung$/.test(feld.name || "")) return;
+    const wahl = Array.from(liste.options).find(function (o) { return o.dataset.id === e.detail.id; });
+    if (!wahl) return;
+    const pre = feld.name.replace(/bezeichnung$/, "");
+    const werte = {
+      artikel_id: wahl.dataset.id,
+      einheit: wahl.dataset.einheit || "",
+      preis: wahl.dataset.preis || "0,00",
+      beschreibung: wahl.dataset.beschreibung || "",
+    };
+    Object.keys(werte).forEach(function (name) {
+      const ziel = feld.form.querySelector('[name="' + pre + name + '"]');
+      if (ziel) ziel.value = werte[name];
+    });
+    const menge = feld.form.querySelector('[name="' + pre + 'menge"]');
+    if (menge) menge.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   document.addEventListener("change", function (e) { uebernehmen(e.target); });
   document.addEventListener("input", function (e) {
     // Auswahl aus der Vorschlagsliste kommt in manchen Browsern nur als input-Ereignis

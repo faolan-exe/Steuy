@@ -58,3 +58,7 @@ Dateien liegen außerhalb der DB in einem Verzeichnis, Dateiname = SHA-256. Die 
 ## Betrieb
 
 Docker Compose mit App (gunicorn) und PostgreSQL, z. B. im Homelab hinter einem Reverse Proxy. Jedes Gewerbe bekommt eine eigene Installation. Beide Container mit `restart: always`. Backup von DB-Dump und Belegverzeichnis gemeinsam, sonst passen Belege und Buchungen nicht zusammen.
+
+## Daten Dritter
+
+`app/daten/plz.tsv` (Orte zu Postleitzahlen in Deutschland, Österreich und der Schweiz) stammt von [GeoNames](https://www.geonames.org), Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), zusammengefasst mit `scripts/plz-liste-bauen.py`.

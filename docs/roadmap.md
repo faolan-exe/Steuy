@@ -11,6 +11,8 @@ steuy ist in der **Alpha-Phase**. Es kann noch Fehler geben und wird aktiv weite
 - Wiederkehrende Rechnungen für Abos und Dauerkunden (monatlich bis jährlich, mit Platzhaltern, auf Wunsch automatisch festgeschrieben und verschickt)
 - Zahlungen und Teilzahlungen, Mahnwesen von Hand oder automatisch
 - Belege mit Texterkennung, Scan-Eingang vom Scanner mit eingebauter Netzwerkfreigabe
+- KI mit eigenem API-Schlüssel: Belege automatisch ausfüllen, Chat-Hilfe
+- Ort zur Postleitzahl, Suche und Sortierung in Belegen und Rechnungen
 - EÜR nach Zuflussprinzip, Dashboard, Anlagegüter mit Abschreibung
 - Umzug von Lexware (DATEV-Archiv und Zahlungslisten), WooCommerce-Import
 - Rollen und Rechte, Zwei-Faktor-Anmeldung, unveränderliche Buchungen (GoBD)

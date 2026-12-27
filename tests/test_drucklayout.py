@@ -49,7 +49,7 @@ def test_pruefe_nimmt_gueltige_werte_und_haken():
     "werte",
     [
         {"layout": "0"},
-        {"layout": "6"},
+        {"layout": "7"},
         {"layout": "x"},
         {"akzent": "rot"},
         {"akzent": "#12345"},
@@ -69,7 +69,7 @@ def test_pruefe_lehnt_ungueltiges_ab(werte):
 def test_farben():
     assert kontrastfarbe("#ffffff") == "#111111" and kontrastfarbe("#1f5fa8") == "#ffffff"
     assert mische("#000000", 0.5) == "#808080" and mische("#2e7d4f", 1.0) == "#ffffff"
-    assert len(LAYOUTS) == 5
+    assert len(LAYOUTS) == 6
 
 
 # ---------- Dienst ----------
@@ -210,7 +210,7 @@ def test_drucklayout_nur_mit_einstellungsrecht(client, admin, session):
 # ---------- Wirkung auf die PDFs ----------
 
 
-@pytest.mark.parametrize("nr", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("nr", [1, 2, 3, 4, 5, 6])
 @pytest.mark.parametrize("mit_logo", [False, True])
 def test_pdf_in_jedem_layout_mit_und_ohne_logo(rechnung, admin, mit_app, nr, mit_logo):  # noqa: F811
     dienst.speichere(pruefe({"layout": nr, "akzent": "#1f5fa8", "zeige_fusszeile": "y"}), admin.id)
@@ -264,7 +264,7 @@ def test_logo_ersetzt_den_firmennamen_nicht(rechnung, admin, mit_app):  # noqa: 
 def test_logo_platz_standard_und_auswahl():
     from app.domain.drucklayout import LOGO_STANDARD
 
-    assert {nr: pruefe({"layout": nr}).logo_platz for nr in range(1, 6)} == LOGO_STANDARD
+    assert {nr: pruefe({"layout": nr}).logo_platz for nr in range(1, 7)} == LOGO_STANDARD
     assert pruefe({"layout": "1", "logo_position": "mitte"}).logo_platz == "mitte"
     with pytest.raises(LayoutUngueltig):
         pruefe({"logo_position": "oben"})
@@ -286,3 +286,11 @@ def test_logo_platz_wirkt_in_der_vorschau(angemeldet):
 def test_logo_platz_wird_gespeichert(angemeldet, session):
     angemeldet.post("/einstellungen/drucklayout", data={"layout": "2", "logo_position": "rechts"})
     assert session.get(Drucklayout, 1).logo_position == "rechts"
+
+
+def test_geteilter_kopf_logo_links_schrift_rechts(angemeldet):
+    seite = angemeldet.get("/einstellungen/drucklayout").get_data(as_text=True)
+    assert "Logo links, Schrift rechts" in seite and "Briefkopf" in seite
+    for werte in ("layout=6", "layout=2&logo_position=geteilt"):
+        antwort = angemeldet.get(f"/einstellungen/drucklayout/vorschau?{werte}")
+        assert antwort.status_code == 200 and "space-between" in antwort.get_data(as_text=True)

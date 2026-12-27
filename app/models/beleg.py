@@ -58,6 +58,11 @@ class Beleg(db.Model):
     """Hochgeladene Datei. Wird nie gelöscht, nur verworfen (harte Regel 5)."""
 
     __tablename__ = "beleg"
+    __table_args__ = (
+        CheckConstraint(
+            "ki_status IN ('wartet', 'laeuft', 'fertig', 'fehler')", name="beleg_ki_status"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     sha256: Mapped[str] = mapped_column(String(64), unique=True)
@@ -67,6 +72,10 @@ class Beleg(db.Model):
     text: Mapped[str | None] = mapped_column(Text)
     vorschlag: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     verworfen: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
+    # Auslesen mit KI: wartet, laeuft, fertig oder fehler. Leer = nicht vorgesehen
+    ki_status: Mapped[str | None] = mapped_column(String(10))
+    ki_seit: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ki_fehler: Mapped[str | None] = mapped_column(Text)
     hochgeladen_von: Mapped[int] = mapped_column(ForeignKey("nutzer.id"))
     hochgeladen_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

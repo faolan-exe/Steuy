@@ -70,6 +70,7 @@ nav:
       - Rundgang: rundgang.md
       - Drucklayout: drucklayout.md
       - Scanner anbinden: scanner.md
+      - KI für Belege und Fragen: ki.md
       - Umzug von Lexware: lexware-import.md
   - Wissen:
       - Roadmap: roadmap.md

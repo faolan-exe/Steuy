@@ -4,7 +4,7 @@ Antworten auf die Fragen, die Kleinunternehmer und Selbstständige am häufigste
 
 ## Was ist steuy?
 
-steuy ist eine kostenlose, selbst gehostete Buchhaltungssoftware für Kleinunternehmer und Kleingewerbe nach § 19 UStG. Du schreibst Angebote, Rechnungen und Lieferscheine, verwaltest Belege und Zahlungen, mahnst offene Rechnungen und bekommst am Jahresende die Werte für die Anlage EÜR. Die Software läuft auf deinem eigenen Rechner oder Server, deine Daten verlassen ihn nicht.
+steuy ist eine kostenlose, selbst gehostete Buchhaltungssoftware für Kleinunternehmer und Kleingewerbe nach § 19 UStG. Du schreibst Angebote, Rechnungen und Lieferscheine, verwaltest Belege und Zahlungen, mahnst offene Rechnungen und bekommst am Jahresende die Werte für die Anlage EÜR. Die Software läuft auf deinem eigenen Rechner oder Server. Deine Daten bleiben dort, außer du schaltest selbst etwas ein, das sie verschickt, zum Beispiel den Mailversand oder die [KI](ki.md).
 
 ## Wer steckt hinter steuy?
 
@@ -45,10 +45,11 @@ Ja, in der [Live-Demo](https://steuy.philsit.de). Sie läuft ohne Anmeldung mit 
 ## Welche Funktionen hat steuy?
 
 - Angebote, Rechnungen, Lieferscheine und Rechnungskorrekturen mit PDF/A und E-Mail-Versand, auf Wunsch mit QR-Code für die Überweisung
-- Eigenes Drucklayout mit Logo, Farben und fünf Vorlagen
+- Eigenes Drucklayout mit Logo, Farben und sechs Vorlagen
 - Zahlungseingänge, Teilzahlungen, Skonto, Mahnwesen mit Erinnerung und Mahnstufen
 - Rechnungen und Angebote kopieren, eigene Kategorien für Einnahmen und Ausgaben
-- Belege hochladen oder per Scanner einlesen, mit Texterkennung und Vorschlägen
+- Belege hochladen oder per Scanner einlesen, mit Texterkennung und Vorschlägen, auf Wunsch mit KI vollständig ausgefüllt
+- Belege und Rechnungen nach Name, Nummer oder Betrag suchen und sortieren
 - EÜR-Auswertung nach Zuflussprinzip, Dashboard mit Jahresziel
 - Anlagegüter mit Abschreibung
 - Umzug von Lexware, Import von WooCommerce-Bestellungen
@@ -65,6 +66,10 @@ Ja, bis 250,00 € brutto. Das ist eine Kleinbetragsrechnung (§ 33 UStDV), etwa
 ## Kann ich mit einem Scanner direkt Belege erfassen?
 
 Ja. Der **Scan-Eingang** nimmt Scans von deinem Scanner (z. B. Brother ADS-1800W) über eine eingebaute Netzwerkfreigabe entgegen und legt sie als Belege an, mit Texterkennung. Einschalten geht in den Einstellungen mit einem Haken, siehe [Scanner anbinden](scanner.md).
+
+## Kann steuy Belege mit KI ausfüllen?
+
+Ja, freiwillig und mit deinem eigenen API-Schlüssel von Anthropic. Neue Belege werden dann automatisch gelesen und ausgefüllt, du prüfst und schreibst fest. Dazu gibt es eine Chat-Hilfe für Fragen zu steuy und zu Steuern. Ohne Schlüssel verlässt nichts deinen Server: [KI](ki.md).
 
 ## Kann ich von Lexware zu steuy umziehen?
 

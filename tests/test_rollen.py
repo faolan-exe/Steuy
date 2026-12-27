@@ -213,7 +213,7 @@ def test_nutzer_bearbeiten_seite_ist_sauber(angemeldet, admin):
     seite = angemeldet.get(f"/einstellungen/nutzer/{admin.id}").get_data(as_text=True)
     titel = seite.split("<title>")[1].split("</title>")[0]
     assert "<" not in titel
-    assert '<main class="inhalt schmal">' in seite
+    assert 'class="inhalt schmal">' in seite
 
 
 def test_nutzer_anlegen_ueber_oberflaeche(angemeldet, session):

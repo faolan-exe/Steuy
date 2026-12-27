@@ -25,7 +25,7 @@ from app.domain.rollen import Recht
 from app.domain.zahlung import ZAHLUNGSARTEN, ZahlungUngueltig, offene_gebuehr
 from app.extensions import db
 from app.models import LEISTUNG_ARTEN, Artikel, Kontakt, Mahnung, Rechnung, Zahlung
-from app.services import ablage
+from app.services import ablage, belegliste
 from app.services.ablage import AblageBeschaedigt
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.mahnwesen import (
@@ -157,9 +157,18 @@ def _auswahl():
 def _liste(angebote: bool):
     filter = request.args.get("filter", "alle")
     filter = filter if filter in FILTER else "alle"
+    spalten = ("datum", "nummer", "partner", "faellig", "betrag")
+    ansicht = belegliste.lies_ansicht(request.args, spalten)
+    zeilen = [belegliste.aus_rechnung(r) for r in suche_rechnungen(filter, angebote=angebote)]
+    namen = {**belegliste.SORTIERUNGEN, "partner": "Kunde"}
+    if angebote:
+        namen["faellig"] = "Gültig bis"
     return render_template(
-        "rechnungen.html",
-        rechnungen=suche_rechnungen(filter, angebote=angebote),
+        "rechnungen_tabelle.html" if request.headers.get("HX-Request") else "rechnungen.html",
+        zeilen=belegliste.anwenden(zeilen, ansicht),
+        ansicht=ansicht,
+        sortierungen=[(s, namen[s]) for s in spalten],
+        naechste_richtung=belegliste.naechste_richtung,
         filter=filter,
         filter_namen={**FILTER, "ueberfaellig": "Abgelaufen"} if angebote else FILTER,
         angebote=angebote,

@@ -1,0 +1,53 @@
+{% from "liste_teile.html" import spalte, buchungsstatus, leerzeile with context %}
+{% from "teile.html" import rechnungsstatus %}
+{% set ep = "belege.liste" %}
+<div class="tabellenrahmen">
+  {% if filter in ("pruefen", "verworfen") %}
+  <table class="tabelle klickbar">
+    <thead><tr><th>Datei</th>{{ spalte("Erkannt", "partner", ep, filter, ansicht) }}{{ spalte("Nummer", "nummer", ep, filter, ansicht) }}{{ spalte("Hochgeladen", "datum", ep, filter, ansicht) }}{{ spalte("Betrag", "betrag", ep, filter, ansicht, "rechts") }}</tr></thead>
+    <tbody>
+      {% for z in zeilen %}
+      <tr>
+        <td><a class="zeilenlink" href="{{ url_for('belege.beleg', beleg_id=z.id) }}">{{ z.objekt.dateiname }}</a></td>
+        <td>{{ z.partner or "–" }}{% if z.objekt.ki_status in ("wartet", "laeuft") %}<div class="hinweis">KI liest …</div>{% endif %}</td>
+        <td>{{ z.nummer or "–" }}</td>
+        <td>{{ z.datum | datum }}</td>
+        <td class="rechts betrag">{{ z.betrag_cent | euro if z.betrag_cent else "–" }}</td>
+      </tr>
+      {% else %}
+      {{ leerzeile(5, ansicht, "Keine neuen Belege." if filter == "pruefen" else "Keine verworfenen Belege.") }}
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <table class="tabelle klickbar">
+    <thead><tr>{{ spalte("Partner", "partner", ep, filter, ansicht) }}{{ spalte("Nummer", "nummer", ep, filter, ansicht) }}{{ spalte("Datum", "datum", ep, filter, ansicht) }}{{ spalte("Kategorie", "kategorie", ep, filter, ansicht) }}<th>Status</th>{{ spalte("Betrag", "betrag", ep, filter, ansicht, "rechts") }}</tr></thead>
+    <tbody>
+      {% for z in zeilen %}
+      {% if z.typ == "rechnung" %}
+      <tr>
+        <td><a class="zeilenlink" href="{{ url_for('rechnungen.detail', rechnung_id=z.id) }}">{{ z.partner or "–" }}</a><div class="hinweis">{{ z.objekt.belegname }}</div></td>
+        <td>{{ z.nummer or "–" }}</td>
+        <td>{{ z.datum | datum }}</td>
+        <td>–</td>
+        <td>{{ rechnungsstatus(z.objekt) }}</td>
+        <td class="rechts betrag">{{ z.betrag_cent | euro }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td><a class="zeilenlink" href="{{ url_for('belege.buchung', buchung_id=z.id) }}">{{ z.partner or "–" }}</a><div class="hinweis">{{ "Einnahme" if z.objekt.art == "einnahme" else "Ausgabe" }}</div></td>
+        <td>{{ z.nummer or "–" }}</td>
+        <td>{{ z.datum | datum }}</td>
+        <td>{{ z.kategorie or "–" }}</td>
+        <td>{{ buchungsstatus(z.objekt) }}</td>
+        <td class="rechts betrag">{{ z.betrag_cent | euro }}</td>
+      </tr>
+      {% endif %}
+      {% else %}
+      {{ leerzeile(6, ansicht, "Keine Buchungen.") }}
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% if ansicht.suche and zeilen %}<p class="hinweis listenzahl">{{ zeilen | length }} Treffer</p>{% endif %}

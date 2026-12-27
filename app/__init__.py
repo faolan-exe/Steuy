@@ -43,6 +43,7 @@ def create_app(config: type[Config] = Config) -> Flask:
         einrichtung,
         einstellungen,
         importieren,
+        ki,
         kontakte,
         kundenportal,
         profil,
@@ -68,6 +69,8 @@ def create_app(config: type[Config] = Config) -> Flask:
     app.register_blueprint(profil.bp)
     app.register_blueprint(shop.bp)
     app.register_blueprint(importieren.bp)
+    app.register_blueprint(ki.bp)
+    ki.registriere(app)
     app.register_blueprint(anlagen.bp)
     app.register_blueprint(rundgang.bp)
     app.register_blueprint(wiederkehrend.bp)

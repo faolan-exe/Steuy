@@ -9,6 +9,7 @@ LAYOUTS = {
     3: ("Elegant", "Alles mittig, feine Linien"),
     4: ("Farbband", "Farbiges Band oben, gefüllter Tabellenkopf"),
     5: ("Seitenleiste", "Farbiger Streifen am linken Rand"),
+    6: ("Briefkopf", "Logo links, Name und Kontaktdaten rechts"),
 }
 
 # Nur Schriften, die im Container vorhanden sind (Liberation ersetzt Arial und Times, DejaVu)
@@ -30,9 +31,10 @@ LOGO_POSITIONEN = {
     "links": "Links",
     "mitte": "Mitte",
     "rechts": "Rechts",
+    "geteilt": "Logo links, Schrift rechts",
 }
 # Standardplatz des Logos je Layout, wenn „Wie im Layout“ gewählt ist
-LOGO_STANDARD = {1: "rechts", 2: "links", 3: "mitte", 4: "links", 5: "links"}
+LOGO_STANDARD = {1: "rechts", 2: "links", 3: "mitte", 4: "links", 5: "links", 6: "geteilt"}
 
 FARBVORSCHLAEGE = ("#0f7c80", "#1f5fa8", "#b23a48", "#c9772b", "#5b4b8a", "#333333")
 FARBE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -69,7 +71,8 @@ class Layout:
 
     @property
     def logo_platz(self) -> str:
-        """Wo Logo und Firmenname stehen: links, mitte oder rechts."""
+        """Wo Logo und Firmenname stehen: links, mitte, rechts oder geteilt (Logo links, Name
+        am rechten Rand)."""
         return LOGO_STANDARD[self.layout] if self.logo_position == "auto" else self.logo_position
 
     @property
@@ -137,7 +140,7 @@ def pruefe(werte: dict) -> Layout:
 
     position = werte.get("logo_position", standard.logo_position)
     if position not in LOGO_POSITIONEN:
-        raise LayoutUngueltig("Logo-Platz: Bitte links, Mitte, rechts oder „Wie im Layout“ wählen.")
+        raise LayoutUngueltig("Logo-Platz: Bitte einen Platz aus der Liste wählen.")
 
     def haken(name: str) -> bool:
         wert = werte.get(name)
@@ -163,6 +166,33 @@ def pruefe(werte: dict) -> Layout:
         zeige_bank=haken("zeige_bank"),
         zeige_steuer=haken("zeige_steuer"),
     )
+
+
+# Absenderzeile über der Anschrift: muss in das 85 mm breite Anschriftfeld passen, sonst läuft
+# sie in die Angaben rechts daneben (und aus dem Sichtfenster des Umschlags heraus).
+ABSENDER_PT = (5.5, 7.0)
+ABSENDER_BREITE_MM = 84
+_SCHMAL = set("ijlI.,:;|'!·()[]/-t f")
+_BREIT = set("mwMW@%&–—")
+_SCHRIFTBREITE = {"sans": 1.0, "serif": 0.93, "dejavu": 1.16, "dejavuserif": 1.18}
+
+
+def _textbreite_em(text: str) -> float:
+    """Geschätzte Breite in Schriftgrößen (Arial). Eher etwas zu breit als zu schmal."""
+    return sum(
+        0.31 if z in _SCHMAL else 0.86 if z in _BREIT else 0.7 if z.isupper() else 0.56
+        for z in text
+    )
+
+
+def absender_pt(text: str, schrift: str = "sans") -> float:
+    """Schriftgröße, mit der die Absenderzeile in das Anschriftfeld passt. Unter 5,5 pt wird sie
+    nicht kleiner: Dann bricht sie zwischen Name, Straße und Ort um."""
+    breite_mm_je_pt = _textbreite_em(text) * _SCHRIFTBREITE.get(schrift, 1.0) * 0.3528
+    if not breite_mm_je_pt:
+        return ABSENDER_PT[1]
+    passend = ABSENDER_BREITE_MM / breite_mm_je_pt
+    return round(max(ABSENDER_PT[0], min(ABSENDER_PT[1], passend)), 1)
 
 
 def feldnamen() -> list[str]:

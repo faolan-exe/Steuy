@@ -10,7 +10,7 @@ from app.services.einrichtung import aktuelles_gewerbe
 from app.services.rechte import darf
 from app.web.sitzung import mit_passkey_angemeldet, zu_alt
 
-OFFEN = {"static", "allgemein.gesund"}
+OFFEN = {"static", "allgemein.gesund", "allgemein.orte"}
 NUR_OHNE_EINRICHTUNG = {"einrichtung.einrichten"}
 OHNE_ANMELDUNG = {
     "auth.anmelden",

@@ -106,6 +106,13 @@ class Gewerbe(db.Model):
     shop_geheimnis: Mapped[str | None] = mapped_column(Text)
     shop_auto_versand: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
     shop_letzter_abruf: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # KI (Claude): eigener API-Schlüssel, verschlüsselt. Ohne Schlüssel geht nie etwas hinaus.
+    ki_schluessel: Mapped[str | None] = mapped_column(Text)
+    ki_modell: Mapped[str] = mapped_column(
+        String(60), server_default="claude-opus-5-6", default="claude-opus-5-6"
+    )
+    ki_belege: Mapped[bool] = mapped_column(Boolean, server_default=true(), default=True)
+    ki_chat: Mapped[bool] = mapped_column(Boolean, server_default=true(), default=True)
 
     FELDER = (
         "name",

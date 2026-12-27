@@ -1,0 +1,45 @@
+{# Chat-Hilfe unten rechts, auf jeder Seite. Ohne Schlüssel führt sie zu den Einstellungen. #}
+{% from "icons.html" import icon %}
+<aside id="chat-hilfe" class="chat-hilfe leer" aria-label="Chat-Hilfe">
+  <section class="chat-fenster" id="chat-fenster" role="dialog" aria-label="Chat-Hilfe" hidden>
+    <header class="chat-kopf">
+      <strong>{{ icon("funkeln") }} Chat-Hilfe</strong>
+      {% if chat_hilfe.bereit %}<button type="button" class="chat-neu" title="Neues Gespräch beginnen">Neu</button>{% endif %}
+      <button type="button" class="chat-zu" aria-label="Chat-Hilfe schließen">{{ icon("zu") }}</button>
+    </header>
+    {% if chat_hilfe.bereit %}
+    <div class="chat-verlauf" aria-live="polite">
+      <div class="chat-start">
+        <p>Frag mich, wie etwas in steuy geht oder was steuerlich für Kleinunternehmer gilt.</p>
+        <button type="button" data-beispiel>Wie storniere ich eine Rechnung?</button>
+        <button type="button" data-beispiel>Kann ich mein Handy als Ausgabe eintragen?</button>
+        <button type="button" data-beispiel>Was mache ich auf dieser Seite?</button>
+      </div>
+    </div>
+    <form class="chat-eingabe" method="post" action="{{ url_for('ki.chat') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <textarea name="frage" rows="2" maxlength="6000" placeholder="Deine Frage" aria-label="Deine Frage an die Chat-Hilfe"></textarea>
+      <button class="knopf knopf-primaer" type="submit"><span class="senden">Fragen</span><span class="stopp">Stopp</span></button>
+      <small>KI-Antworten können falsch sein und ersetzen keine Steuerberatung. Deine Zahlen und Belege sieht der Chat nicht.</small>
+    </form>
+    {% else %}
+    <div class="chat-einrichten">
+      {% if chat_hilfe.schluessel %}
+      <p>Die Chat-Hilfe ist ausgeschaltet.</p>
+      {% else %}
+      <p><strong>Noch nicht eingerichtet.</strong> Die Chat-Hilfe beantwortet Fragen zu steuy und zu Steuern für Kleinunternehmer. Dafür braucht sie einen API-Schlüssel von Claude.</p>
+      {% endif %}
+      {% if gesperrt is defined %}
+      <p class="hinweis">{{ gesperrt }}</p>
+      {% elif chat_hilfe.einrichten %}
+      <a class="knopf knopf-primaer" href="{{ url_for('ki.einstellungen') }}">{{ "In den Einstellungen einschalten" if chat_hilfe.schluessel else "API-Schlüssel eintragen" }}</a>
+      {% else %}
+      <p class="hinweis">Einrichten kann das nur ein Admin unter Einstellungen → KI.</p>
+      {% endif %}
+      <p class="hinweis"><a href="{{ hilfe_url() }}" target="_blank" rel="noopener">Hilfe und Anleitungen ansehen</a></p>
+    </div>
+    {% endif %}
+  </section>
+  <button type="button" class="chat-knopf" aria-expanded="false" aria-controls="chat-fenster" aria-label="Chat-Hilfe öffnen" title="Chat-Hilfe">{{ icon("chat") }}</button>
+</aside>
+<script src="{{ url_for('static', filename='js/chat.js') }}" defer></script>

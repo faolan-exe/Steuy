@@ -1,0 +1,65 @@
+{% extends "basis.html" %}
+{% from "einstellungen_reiter.html" import reiter with context %}
+{% block titel %}KI – Einstellungen – steuy{% endblock %}
+{% block inhalt_klasse %}schmal{% endblock %}
+{% block inhalt %}
+<div class="seitenkopf"><h1>Einstellungen</h1></div>
+{{ reiter("ki.einstellungen") }}
+{% if fehler %}<div class="fehlermeldung" role="alert">{{ fehler }}</div>{% endif %}
+<form method="post" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <section class="karte" id="schluessel">
+    <div class="karte-kopf"><h2>Verbindung zu Claude</h2>{% if g_.ki_schluessel %}<span class="status status-an">eingerichtet</span>{% else %}<span class="status status-aus">noch nicht eingerichtet</span>{% endif %}</div>
+    <div class="karte-inhalt">
+      <p>steuy kann Belege mit Claude, der KI von Anthropic, vollständig ausfüllen und Fragen im Chat beantworten. Dafür brauchst du einen eigenen API-Schlüssel. Abgerechnet wird direkt zwischen dir und Anthropic, steuy verdient daran nichts.</p>
+      <ol class="hinweis">
+        <li>Auf <a href="https://platform.claude.com" target="_blank" rel="noopener noreferrer">platform.claude.com</a> ein Konto anlegen und Guthaben aufladen. Ein Abo bei claude.ai ist etwas anderes.</li>
+        <li>Dort unter „API Keys“ einen Schlüssel erzeugen und hier einfügen.</li>
+        <li>Am besten dort auch gleich ein Ausgabenlimit setzen.</li>
+      </ol>
+      <div class="feldgruppe abstand-oben">
+        <input class="feld" type="password" id="ki_schluessel" name="schluessel" placeholder="{{ '•••••••• gespeichert' if g_.ki_schluessel else 'sk-ant-…' }}" autocomplete="off" spellcheck="false" aria-describedby="ki_schluessel-hinweis">
+        <label class="feldlabel" for="ki_schluessel">API-Schlüssel</label>
+        <div class="feldhinweis" id="ki_schluessel-hinweis">{{ "Leer lassen, um den gespeicherten Schlüssel zu behalten." if g_.ki_schluessel else "Wird verschlüsselt gespeichert und nie wieder angezeigt." }}</div>
+      </div>
+      {% if g_.ki_schluessel %}<label class="haken"><input type="checkbox" name="loeschen" value="y"> <span>Gespeicherten Schlüssel löschen (schaltet die KI ganz ab)</span></label>{% endif %}
+      <div class="feldgruppe abstand-oben">
+        <select class="feld" id="ki_modell" name="modell">
+          {% for schluessel, m in modelle.items() %}<option value="{{ schluessel }}" data-titel="{{ m.name }}" data-zeile2="{{ m.text }} · {{ m.preis }} je Million Tokens"{% if modell == schluessel %} selected{% endif %}>{{ m.name }} ({{ m.text }})</option>{% endfor %}
+        </select>
+        <label class="feldlabel" for="ki_modell">Modell</label>
+        <div class="feldhinweis">Preise für Eingabe und Ausgabe laut Anthropic, Stand Dezember 2026. Ein Beleg braucht meist einige tausend Tokens, das sind ein paar Cent oder weniger.</div>
+      </div>
+    </div>
+  </section>
+  <section class="karte abstand-oben">
+    <div class="karte-kopf"><h2>Wofür die KI benutzt wird</h2></div>
+    <div class="karte-inhalt zahlungsarten">
+      <label class="zahlungsart schalterbox">
+        <span><strong>Belege automatisch ausfüllen</strong><br><span class="hinweis">Jeder neue Beleg (Upload und Scanner) wird gelesen: Lieferant oder Kunde, Nummer, Datum, Betrag, Kategorie und Zahlung. Du prüfst und schreibst fest.</span></span>
+        <input type="checkbox" class="schalter" name="belege" value="y"{% if g_.ki_belege %} checked{% endif %}>
+      </label>
+      <label class="zahlungsart schalterbox abstand-oben">
+        <span><strong>Chat-Hilfe</strong><br><span class="hinweis">Beantwortet Fragen zu steuy und allgemeine Steuerfragen. Sieht keine Zahlen, Belege oder Kontakte. Kein Ersatz für eine Steuerberatung.</span></span>
+        <input type="checkbox" class="schalter" name="chat" value="y"{% if g_.ki_chat %} checked{% endif %}>
+      </label>
+    </div>
+  </section>
+  <section class="karte abstand-oben">
+    <div class="karte-kopf"><h2>Datenschutz</h2></div>
+    <div class="karte-inhalt">
+      <p>Ohne Schlüssel verlässt nichts deinen Server. Mit Schlüssel gehen die <strong>ganzen Belege</strong> (mit Namen, Anschriften und Beträgen), der Name deines Betriebs und deine Chat-Fragen an Anthropic in den USA. Anthropic speichert Anfragen zeitweise, bei den großen Modellen in der Regel bis zu 30 Tage.</p>
+      <p class="hinweis">Stehen auf Belegen Daten von Kunden, gehört Anthropic als Auftragsverarbeiter in dein Verzeichnis und deine Datenschutzerklärung. Rechnungen, die du in steuy schreibst, deine Kontakte und deine Auswertungen schickt steuy nicht hin. Aus Lexware importierte Belege auch nicht.</p>
+    </div>
+  </section>
+  <div class="formular-fuss">
+    <button type="submit" class="knopf knopf-primaer">Speichern</button>
+  </div>
+</form>
+{% if g_.ki_schluessel %}
+<form method="post" action="{{ url_for('ki.test') }}" class="formular-fuss">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="knopf">Verbindung prüfen (kostenlos)</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -7,6 +7,7 @@
 {% set ak = d.akzent %}
 {% set ox = 25 if vorschau else 0 %}
 {% set oy = 20 if vorschau else 0 %}
+{% set absenderzeile = [a.name, a.strasse, a.plz ~ " " ~ a.ort] | join(" · ") %}
 {% set band_h = [22, logo_h + 8] | max if logo else 22 %}
 <style>
   @page {
@@ -45,7 +46,8 @@
 
   /* DIN 5008 Form B: Anschriftfeld 45 mm von oben, 20 mm von links, 85 × 45 mm */
   .anschrift { position: absolute; top: 25mm; left: -5mm; width: 85mm; height: 45mm; }
-  .ruecksende { font-size: 7pt; color: #666; border-bottom: 0.3pt solid #999; margin-bottom: 3mm; padding-bottom: 0.5mm; white-space: nowrap; }
+  .ruecksende { font-size: {{ absender_pt(absenderzeile, d.schrift) }}pt; color: #666; border-bottom: 0.3pt solid #999; margin-bottom: 3mm; padding-bottom: 0.5mm; line-height: 1.25; }
+  .ruecksende span { white-space: nowrap; }
   .info { position: absolute; top: 25mm; right: 0; width: 70mm; font-size: 9pt; }
   .info table { width: 100%; border-collapse: collapse; }
   .info td { padding: 0.3mm 0; }
@@ -76,6 +78,10 @@
   .kopf { justify-content: flex-start; flex-direction: row-reverse; text-align: right; }
   {% elif d.logo_platz == "mitte" %}
   .kopf { justify-content: center; text-align: center; }
+  {% elif d.logo_platz == "geteilt" %}
+  /* Logo links, Name am rechten Rand. Ohne Logo steht der Name allein rechts. */
+  .kopf { justify-content: space-between; }
+  .kopf .wortmarke { margin-left: auto; text-align: right; }
   {% else %}
   .kopf { justify-content: flex-start; }
   {% endif %}
@@ -111,6 +117,14 @@
   .posten th { background: {{ d.akzent_hell }}; color: #222; border-bottom: 1pt solid {{ ak }}; }
   .summe .gesamt td { border-top-color: {{ ak }}; border-bottom-color: {{ ak }}; }
   .fuss { border-top: 1pt solid {{ ak }}; }
+  {% elif d.layout == 6 %}
+  /* 6 Briefkopf: Logo links, Name und Kontaktdaten rechts, Linie unter dem Kopf */
+  .kopf { height: 33mm; border-bottom: 0.8pt solid {{ ak }}; }
+  .wortmarke, h1 { color: {{ ak }}; }
+  .kopf small { line-height: 1.45; }
+  .posten th { border-bottom: 1.2pt solid {{ ak }}; }
+  .summe .gesamt td { border-top-color: {{ ak }}; border-bottom-color: {{ ak }}; }
+  .fuss { border-top: 0.8pt solid {{ ak }}; }
   {% endif %}
 
   {% if vorschau %}
@@ -136,11 +150,11 @@
 
   <div class="kopf">
     {% if logo %}<img src="{{ logo }}" alt="Logo">{% endif %}
-    {% if not logo or d.zeige_firmenname %}<div class="wortmarke">{{ a.name }}<small>{{ a.strasse }} · {{ a.plz }} {{ a.ort }}</small></div>{% endif %}
+    {% if not logo or d.zeige_firmenname %}<div class="wortmarke">{{ a.name }}<small>{% if d.layout == 6 %}{{ a.strasse }}<br>{{ a.plz }} {{ a.ort }}{% if a.telefon %}<br>Tel. {{ a.telefon }}{% endif %}{% if a.email %}<br>{{ a.email }}{% endif %}{% else %}{{ a.strasse }} · {{ a.plz }} {{ a.ort }}{% endif %}</small></div>{% endif %}
   </div>
 
   <div class="anschrift">
-    {% if d.zeige_absenderzeile %}<div class="ruecksende">{{ a.name }} · {{ a.strasse }} · {{ a.plz }} {{ a.ort }}</div>{% endif %}
+    {% if d.zeige_absenderzeile %}<div class="ruecksende"><span>{{ a.name }} ·</span> <span>{{ a.strasse }} ·</span> <span>{{ a.plz }} {{ a.ort }}</span></div>{% endif %}
     {% if r.empfaenger_name %}{{ r.empfaenger_name }}<br>{% endif %}
     {% if r.empfaenger_zusatz %}{{ r.empfaenger_zusatz }}<br>{% endif %}
     {% if r.empfaenger_strasse %}{{ r.empfaenger_strasse }}<br>{% endif %}

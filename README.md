@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.13.0" src="https://img.shields.io/badge/Version-0.13.0-0f7c80"></a>
+  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.14.0" src="https://img.shields.io/badge/Version-0.14.0-0f7c80"></a>
   <img alt="Status: Alpha" src="https://img.shields.io/badge/Status-Alpha-c62828">
   <a href="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="E-Rechnung: ZUGFeRD und XRechnung" src="https://img.shields.io/badge/E--Rechnung-ZUGFeRD%20%C2%B7%20XRechnung-2f6fb6">
@@ -48,7 +48,7 @@ Rechnungsprogramm für Kleinunternehmer und Kleingewerbe** nach § 19 UStG, die 
 
 steuy läuft **auf deinem eigenen Rechner**, zum Beispiel einem gebrauchten Thin Client im Heimnetz oder einem
 Proxmox-Container. Es gibt kein Konto bei uns, keine Cloud und keine Telemetrie. Nach außen spricht steuy nur, wenn du es
-willst: E-Mails über deinen eigenen Mailserver, Bestellungen aus deinem WooCommerce-Shop, und einmal am Tag die Frage an
+willst: E-Mails über deinen eigenen Mailserver, Bestellungen aus deinem WooCommerce-Shop, die KI mit deinem API-Schlüssel, und einmal am Tag die Frage an
 GitHub, ob es eine neue Version gibt (abschaltbar unter *Einstellungen → Update*).
 
 > [!WARNING]
@@ -65,12 +65,14 @@ GitHub, ob es eine neue Version gibt (abschaltbar unter *Einstellungen → Updat
   prüft steuy sie gegen dieselben Regeln wie das KoSIT-Prüftool. Eine fehlerhafte E-Rechnung wird gar nicht erst festgeschrieben.
 - **Kundenportal:** Jede Mail enthält einen persönlichen Link. Dein Kunde sieht dort den Stand, lädt PDF und E-Rechnung,
   bezahlt per QR-Code den offenen Betrag und nimmt Angebote online an. Du siehst am Beleg, ob und wann er den Link geöffnet hat.
-- **PDF/A mit eigenem Gesicht:** fünf Drucklayouts, dein Logo, deine Farben und Schrift, QR-Code für die Überweisung,
+- **PDF/A mit eigenem Gesicht:** sechs Drucklayouts, dein Logo, deine Farben und Schrift, QR-Code für die Überweisung,
   Vorschau beim Bearbeiten.
 - **Zahlungen und Mahnwesen:** Zahlungseingänge und Teilzahlungen, Skonto, PayPal-Gebühren, offene Posten, Erinnerung und Mahnstufen
   von Hand oder automatisch. Überfällige Rechnungen sind rot markiert und haben einen eigenen Filter.
 - **Wiederkehrende Rechnungen** für Abos und Dauerkunden, monatlich bis jährlich, mit Platzhaltern wie `{monat}`, auf Wunsch
   automatisch festgeschrieben und verschickt.
+- **KI, wenn du willst:** Mit eigenem API-Schlüssel füllt Claude neue Belege vollständig aus, eine Chat-Hilfe beantwortet Fragen zu steuy
+  und Steuern. Ohne Schlüssel ist sie aus und nichts verlässt deinen Server.
 - **Belege ohne Zettelwirtschaft:** hochladen, fotografieren oder direkt vom Netzwerkscanner (z. B. Brother ADS-1800W).
   Die Texterkennung schlägt Betrag und Datum vor, jede Datei liegt mit Prüfsumme und wird nie überschrieben.
 - **EÜR und Dashboard:** Auswertung nach Zahlungsdatum (Zuflussprinzip), Werte für die Anlage EÜR, Anlagegüter mit
@@ -293,6 +295,7 @@ Beides läuft auch in der CI. Regeln für Beiträge: [CONTRIBUTING.md](CONTRIBUT
 | [Betrieb, Sicherung, Wiederherstellung](docs/betrieb.md) | [Kundenportal](docs/kundenportal.md) | [Aufbau und Datenmodell](docs/architektur.md) |
 | | [Wiederkehrende Rechnungen](docs/wiederkehrend.md) | [Fachregeln: GoBD, EÜR, Mahnwesen …](docs/domain/) |
 | | [Drucklayout](docs/drucklayout.md) | [Entscheidungen (ADR)](docs/adr/) |
+| | [KI: Belege und Chat-Hilfe](docs/ki.md) | |
 | | [Scanner anbinden](docs/scanner.md) | [Neue Version veröffentlichen](docs/release.md) |
 | | [Umzug von Lexware](docs/lexware-import.md) | [Mitmachen](CONTRIBUTING.md) |
 | | [Passkeys](docs/passkeys.md) · [Rundgang](docs/rundgang.md) | |
@@ -312,7 +315,8 @@ Du darfst steuy in deinem Gewerbe kostenlos nutzen, den Code lesen und anpassen.
 davon als konkurrierendes Produkt oder als Dienst anzubieten.
 
 Die Prüfregeln für E-Rechnungen stammen von CEN (EN 16931) und KoSIT (XRechnung) und liegen mit ihren Lizenzen unter
-`app/domain/erechnung_regeln/`. steuy ist kein Produkt von Lexware, DATEV, WooCommerce oder Proxmox. Die Namen stehen hier
+`app/domain/erechnung_regeln/`. Die Orte zu den Postleitzahlen stammen von [GeoNames](https://www.geonames.org) (CC BY 4.0).
+steuy ist kein Produkt von Lexware, DATEV, WooCommerce oder Proxmox. Die Namen stehen hier
 nur, um zu beschreiben, womit steuy zusammenarbeitet.
 
 ## In English

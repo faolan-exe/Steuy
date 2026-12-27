@@ -31,6 +31,12 @@ Solange steuy nicht eingerichtet ist, wird Admin, wer den Assistenten zuerst abs
 - Ohne Anmeldung nimmt steuy nur kleine Anfragen an (1 MB). Große Uploads gehen nur angemeldet und nur auf den Seiten für Belege, Import und Logo.
 - Belege, Scans und importierte Archive sind fremde Dateien. Texterkennung und Auslesen begrenzen Größe und Laufzeit. Eine kaputte oder präparierte Datei bricht weder den Upload noch den Scan-Eingang ab.
 
+**KI (nur mit eigenem API-Schlüssel)**
+
+- Ohne Schlüssel geht nichts an Anthropic. Der Schlüssel liegt verschlüsselt in der Datenbank und erscheint weder auf Seiten noch in Protokollen.
+- Antworten der KI sind nur Vorschläge: steuy prüft jeden Wert und bucht nie von selbst. Text auf einem präparierten Beleg kann höchstens falsche Vorschläge auslösen.
+- Die Chat-Hilfe hat keinen Zugriff auf deine Daten. Was genau hinausgeht, steht unter [KI](ki.md#datenschutz).
+
 **Server (Installation mit Docker)**
 
 - Die App läuft ohne Sonderrechte, ihr Programmordner ist nur lesbar.

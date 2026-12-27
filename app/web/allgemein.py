@@ -5,11 +5,13 @@ from flask_login import current_user
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.domain.diagramm import baue as baue_diagramm
 from app.domain.geld import GeldFormatFehler, cent_zu_euro, euro_zu_cent
 from app.domain.motivation import ZIELARTEN, spruch, ziel_stand
 from app.domain.rollen import Recht
 from app.extensions import db
 from app.services.einrichtung import aktuelles_gewerbe, grenze, setze_ziel
+from app.services.orte import orte_zur_plz
 from app.services.suche import MIN_ZEICHEN, suche
 from app.services.zahlungen import (
     jahre_mit_daten,
@@ -21,17 +23,6 @@ from app.services.zahlungen import (
 from app.web.rechte import braucht_recht
 
 bp = Blueprint("allgemein", __name__)
-
-
-def _diagrammpunkte(
-    werte: list[int], hoechster: int, breite=660, hoehe=200, links=50, oben=20
-) -> str:
-    """SVG-Polyline für zwölf Monatswerte, skaliert auf den gemeinsamen Höchstwert."""
-    schritt = breite / 11
-    return " ".join(
-        f"{links + i * schritt:.1f},{oben + hoehe - wert / hoechster * hoehe:.1f}"
-        for i, wert in enumerate(werte)
-    )
 
 
 @bp.get("/")
@@ -58,14 +49,12 @@ def start():
             (werte["anzahl_rechnungen"], "Rechnungen"),
             (werte["anzahl_angebote"], "Angebote"),
         ],
-        "linien": None,
     }
-    if any(anzeige["einnahmen_monate"]) or any(anzeige["ausgaben_monate"]):
-        hoechster = max(*anzeige["einnahmen_monate"], *anzeige["ausgaben_monate"], 1)
-        uebersicht["linien"] = {
-            "einnahmen": _diagrammpunkte(anzeige["einnahmen_monate"], hoechster),
-            "ausgaben": _diagrammpunkte(anzeige["ausgaben_monate"], hoechster),
-        }
+    uebersicht["diagramm"] = baue_diagramm(
+        anzeige["einnahmen_monate"],
+        anzeige["ausgaben_monate"],
+        bis_monat=date.today().month if jahr == date.today().year else 12,
+    )
     stand = rechnungsstand(jahr)
     gewerbe = aktuelles_gewerbe()
     ziel = None
@@ -101,6 +90,20 @@ def start():
         jahre=jahre,
         aktuell_jahr=aktuell,
     )
+
+
+@bp.get("/orte")
+def orte():
+    """Ort zur Postleitzahl. Ohne @braucht_recht, weil auch die erste Einrichtung danach fragt.
+    Ohne Anmeldung kommt nur die öffentliche Liste, nichts aus den eigenen Kontakten."""
+    antwort = jsonify(
+        orte_zur_plz(
+            request.args.get("plz", "")[:10],
+            request.args.get("land", "")[:100],
+            eigene=current_user.is_authenticated,
+        )
+    )
+    return antwort
 
 
 @bp.post("/ziel")

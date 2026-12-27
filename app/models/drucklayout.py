@@ -10,10 +10,10 @@ class Drucklayout(db.Model):
     __tablename__ = "drucklayout"
     __table_args__ = (
         CheckConstraint("id = 1", name="drucklayout_nur_eine_zeile"),
-        CheckConstraint("layout BETWEEN 1 AND 5", name="drucklayout_layout"),
+        CheckConstraint("layout BETWEEN 1 AND 6", name="drucklayout_layout"),
         CheckConstraint("logo_prozent BETWEEN 30 AND 250", name="drucklayout_logo_prozent"),
         CheckConstraint(
-            "logo_position IN ('auto', 'links', 'mitte', 'rechts')",
+            "logo_position IN ('auto', 'links', 'mitte', 'rechts', 'geteilt')",
             name="drucklayout_logo_position",
         ),
     )

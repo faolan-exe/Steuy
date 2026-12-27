@@ -7,15 +7,16 @@ from datetime import date
 from flask import current_app
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.domain.belegerkennung import MAX_TEXT, Vorschlag, aus_text
 from app.domain.datei import TYPEN, erkenne_typ
 from app.domain.erechnung import XML_ANHAENGE, ERechnungFehler, aus_xml
 from app.extensions import db
 from app.models import Beleg, Kontakt
-from app.services import ablage, texterkennung
+from app.services import ablage, ki_belege, texterkennung
 from app.services.protokoll import protokolliere
+from app.services.suchnorm import norm
 
 MAX_GROESSE = 20 * 1024 * 1024
 
@@ -104,7 +105,9 @@ def _lesbar(mime: str, inhalt: bytes) -> bool:
     return True
 
 
-def lade_hoch(dateiname: str, inhalt: bytes, nutzer_id: int) -> Beleg:
+def lade_hoch(dateiname: str, inhalt: bytes, nutzer_id: int, mit_ki: bool = False) -> Beleg:
+    """`mit_ki` für Belege, die jemand noch buchen will (Upload, Scanner). Importierte Archive
+    sind schon gebucht und gehen nicht an die KI."""
     if not inhalt:
         raise BelegUngueltig(f"{dateiname}: Die Datei ist leer.")
     if len(inhalt) > MAX_GROESSE:
@@ -138,6 +141,7 @@ def lade_hoch(dateiname: str, inhalt: bytes, nutzer_id: int) -> Beleg:
         text=_ohne_null(text)[:MAX_TEXT] if text else None,
         vorschlag=_ohne_null(_als_json(vorschlag)),
         hochgeladen_von=nutzer_id,
+        ki_status="wartet" if mit_ki and ki_belege.soll_lesen(mime) else None,
     )
     db.session.add(beleg)
     db.session.flush()
@@ -167,6 +171,29 @@ def verwerfe(beleg: Beleg, nutzer_id: int) -> None:
     db.session.commit()
 
 
+_RECHTSFORMEN = {
+    "gmbh", "ug", "ag", "kg", "ohg", "gbr", "ek", "ev", "se", "ltd", "limited", "inc", "co",
+    "haftungsbeschrankt", "mbh", "sarl", "bv", "kgaa",
+}  # fmt: skip
+
+
+def _namensteile(name: str | None) -> frozenset[str]:
+    """Name ohne Rechtsform, Reihenfolge und Satzzeichen: „Muster, Max“ gleicht „Max Muster“."""
+    ohne_punkte = norm(name or "").replace(".", "")
+    teile = "".join(z if z.isalnum() else " " for z in ohne_punkte).split()
+    return frozenset(t for t in teile if t not in _RECHTSFORMEN) or frozenset(teile)
+
+
+def _passender_kontakt(partner: str) -> Kontakt | None:
+    """Der eine Kontakt mit diesem Namen. Bei mehreren gleichen keiner: Dann wählt der Nutzer."""
+    gesucht = _namensteile(partner)
+    if not gesucht:
+        return None
+    kontakte = db.session.execute(select(Kontakt).where(Kontakt.archiviert.is_(False))).scalars()
+    treffer = [k for k in kontakte if gesucht in (_namensteile(k.name), _namensteile(k.briefname))]
+    return treffer[0] if len(treffer) == 1 else None
+
+
 def vorschlag_fuer_formular(beleg: Beleg) -> dict:
     """Formular-Vorbelegung aus dem Vorschlag, Lieferant wenn möglich als Kontakt."""
     v = beleg.vorschlag or {}
@@ -178,14 +205,14 @@ def vorschlag_fuer_formular(beleg: Beleg) -> dict:
         "hinweis": v.get("hinweis"),
         "quelle": v.get("quelle"),
         "zahlungsart": v.get("zahlungsart"),
+        "ki": bool(v.get("ki")),
+        "art": v.get("art"),
+        "kategorie_id": v.get("kategorie_id"),
+        "beschreibung": v.get("beschreibung"),
+        "bezahlt_am": date.fromisoformat(v["bezahlt_am"]) if v.get("bezahlt_am") else None,
     }
     if daten["partner"]:
-        kontakt = db.session.execute(
-            select(Kontakt).where(
-                func.lower(Kontakt.firmenname) == daten["partner"].lower(),
-                Kontakt.archiviert.is_(False),
-            )
-        ).scalar_one_or_none()
+        kontakt = _passender_kontakt(daten["partner"])
         if kontakt:
             daten["kontakt_id"] = kontakt.id
     return daten

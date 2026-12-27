@@ -38,6 +38,7 @@ def _qr_fuer(absender: dict, betrag_cent: int, zweck: str) -> str | None:
 
 def layout_kontext(layout=None, vorschau: bool = False) -> dict:
     """Aussehen für die PDF-Vorlagen: Layout, Logo (als data:-Adresse) und Logohöhe."""
+    from app.domain.drucklayout import absender_pt
     from app.services.drucklayout import aktuell, logo_daten_uri, logo_hoehe_mm
 
     layout = layout or aktuell()
@@ -45,6 +46,7 @@ def layout_kontext(layout=None, vorschau: bool = False) -> dict:
         "d": layout,
         "logo": logo_daten_uri(),
         "logo_h": logo_hoehe_mm(layout),
+        "absender_pt": absender_pt,
         "vorschau": vorschau,
     }
 

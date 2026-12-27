@@ -1,0 +1,39 @@
+{# Suchfeld und sortierbare Spaltenköpfe für Belege, Rechnungen und Angebote.
+   Mit JavaScript lädt nur die Tabelle neu (#liste), ohne schickt Enter das Formular ab. #}
+{% macro suchleiste(endpunkt, filter, ansicht, platzhalter, sortierungen) -%}
+<form class="listenwerkzeuge" method="get" action="{{ url_for(endpunkt) }}" role="search" id="listensuche">
+  <input type="hidden" name="filter" value="{{ filter }}">
+  <input type="hidden" name="richtung" value="{{ ansicht.richtung }}">
+  <div class="feldgruppe suchfeld">
+    <input class="feld" type="search" name="q" value="{{ ansicht.suche }}" placeholder="{{ platzhalter }}" aria-label="Liste durchsuchen" autocomplete="off"
+           hx-get="{{ url_for(endpunkt) }}" hx-trigger="input changed delay:250ms, search" hx-target="#liste" hx-include="#listensuche" hx-replace-url="true">
+  </div>
+  <div class="sortierwahl">
+    <div class="feldgruppe">
+      <select class="feld" name="sort" id="sort" hx-get="{{ url_for(endpunkt) }}" hx-trigger="change" hx-target="#liste" hx-include="#listensuche" hx-vals='{"richtung": ""}' hx-replace-url="true">
+        {% for schluessel, name in sortierungen %}<option value="{{ schluessel }}"{% if ansicht.sort == schluessel %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <label class="feldlabel" for="sort">Sortieren nach</label>
+    </div>
+    <noscript><button class="knopf" type="submit">Anzeigen</button></noscript>
+  </div>
+</form>
+{%- endmacro %}
+
+{% macro spalte(name, nach, endpunkt, filter, ansicht, klasse="") -%}
+{% set aktiv = ansicht.sort == nach %}
+<th class="{{ klasse }}"{% if aktiv %} aria-sort="{{ 'descending' if ansicht.richtung == 'ab' else 'ascending' }}"{% endif %}><a class="spaltenkopf{{ ' aktiv' if aktiv }}" href="{{ url_for(endpunkt, filter=filter, q=ansicht.suche or None, sort=nach, richtung=naechste_richtung(ansicht, nach)) }}" title="Nach {{ name }} sortieren">{{ name }}<span class="pfeil" aria-hidden="true">{{ ("↓" if ansicht.richtung == "ab" else "↑") if aktiv else "↕" }}</span></a></th>
+{%- endmacro %}
+
+{% macro buchungsstatus(b) -%}
+{% set s = b.zahlstatus %}
+{% if s == "entwurf" %}<span class="status status-aus">Entwurf</span>
+{% elif s == "offen" %}<span class="status status-orange">offen</span>
+{% elif s == "teilbezahlt" %}<span class="status status-blau">teilbezahlt</span>
+{% elif s == "bezahlt" %}<span class="status status-an">bezahlt</span>
+{% else %}<span class="status status-aus">storniert</span>{% endif %}
+{%- endmacro %}
+
+{% macro leerzeile(spalten, ansicht, text) -%}
+<tr><td colspan="{{ spalten }}" class="leer">{% if ansicht.suche %}Nichts gefunden zu „{{ ansicht.suche }}“.{% else %}{{ text }}{% endif %}</td></tr>
+{%- endmacro %}

@@ -5,6 +5,12 @@
 <div class="seitenkopf">
   <h1><a class="zurueck" href="{{ url_for('belege.liste') }}" aria-label="Zurück zur Liste">‹</a> {{ "Buchung bearbeiten" if buchung else ("Beleg erfassen" if beleg else "Buchung ohne Datei") }}{% if buchung %} <small>Entwurf</small>{% endif %}</h1>
   <div class="aktionen">
+    {% if ki_moeglich and darf("belege") and beleg.ki_status not in ("wartet", "laeuft") %}
+    <form method="post" action="{{ url_for('ki.beleg_lesen', beleg_id=beleg.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="knopf" type="submit">{{ "Noch einmal mit KI lesen" if beleg.ki_status else "Mit KI ausfüllen" }}</button>
+    </form>
+    {% endif %}
     {% if beleg and not buchung and darf("belege") %}
     <form method="post" action="{{ url_for('belege.verwerfen', beleg_id=beleg.id) }}" data-bestaetigen="Beleg verwerfen? Die Datei bleibt im Archiv, erscheint aber nicht mehr unter „Zu prüfen“.">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -20,6 +26,15 @@
   </div>
 </div>
 {% if hinweis %}<div class="meldung">{{ hinweis }}</div>{% endif %}
+{% if beleg and not buchung and beleg.ki_status in ("wartet", "laeuft") %}
+<div class="meldung ki-meldung ki-laeuft" role="status" data-ki-stand="{{ url_for('ki.beleg_stand', beleg_id=beleg.id) }}">
+  <span class="ki-dreher" aria-hidden="true"></span> <span data-ki-text>Die KI liest den Beleg und füllt gleich alles aus …</span>
+  <button class="knopf knopf-text" type="button" data-ki-neu-laden hidden>Übernehmen</button>
+</div>
+<script src="{{ url_for('static', filename='js/ki_beleg.js') }}" defer></script>
+{% elif beleg and not buchung and beleg.ki_status == "fehler" %}
+<div class="meldung warnung" role="status">KI-Erkennung: {{ beleg.ki_fehler }}</div>
+{% endif %}
 {% if pruefhinweise %}
 <div class="meldung warnung" role="alert">
   <div>

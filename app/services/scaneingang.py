@@ -20,7 +20,7 @@ from sqlalchemy import select, text
 
 from app.extensions import db
 from app.models import Nutzer, Protokoll
-from app.services import belege
+from app.services import belege, ki_belege
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.geheimnis import entschluessele, verschluessele
 from app.services.protokoll import protokolliere
@@ -288,7 +288,7 @@ def _uebernimm(datei: Path, ordner: Path, nutzer_id: int, ergebnis: Ergebnis) ->
         if datei.stat().st_size > belege.MAX_GROESSE:
             raise belege.BelegUngueltig(f"{name}: Die Datei ist größer als 20 MB.")
         inhalt = datei.read_bytes()
-        beleg = belege.lade_hoch(name, inhalt, nutzer_id)
+        beleg = belege.lade_hoch(name, inhalt, nutzer_id, mit_ki=True)
     except belege.BelegVorhanden as doppelt:
         _versuche_wegsortieren(datei, ordner, DOPPELT)
         ergebnis.doppelt.append(name)
@@ -393,6 +393,8 @@ def dienst(intervall: float = 30.0) -> None:
                 if time.time() - letztes_aufraeumen > 86400:
                     raeume_auf()
                     letztes_aufraeumen = time.time()
+            # Neue Scans mit KI auslesen, dazu Belege, die nach einem Neustart liegen blieben
+            ki_belege.arbeite_ab(hoechstens=5)
         except Exception:  # noqa: BLE001  der Dienst darf nie sterben
             current_app.logger.exception("Scan-Eingang: Fehler im Lauf")
             db.session.rollback()

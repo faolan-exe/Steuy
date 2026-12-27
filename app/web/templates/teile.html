@@ -3,6 +3,12 @@
 {% if r.kontakt_id and r.kontakt %}<a href="{{ url_for('kontakte.detail', kontakt_id=r.kontakt_id) }}" title="Kundenprofil öffnen">{{ r.empfaenger_name or r.kontakt.name }}</a>{% else %}{{ r.empfaenger_name or leer }}{% endif %}
 {%- endmacro %}
 
+{# Kunde im Auswahlfeld: Name, darunter Ansprechperson, Anschrift und Nummer (auswahl.js) #}
+{% macro kundenoption(k, gewaehlt=None) -%}
+{% set anschrift = [k.strasse, [k.plz, k.ort] | select | join(" ")] | select | join(", ") %}
+<option value="{{ k.id }}"{% if gewaehlt == k.id %} selected{% endif %} data-titel="{{ k.name }}" data-zeile2="{{ [anschrift, k.kundennummer] | select | join(' · ') }}" data-suche="{{ [k.briefname, k.adresszusatz, k.vorname, k.nachname, k.email] | select | join(' ') }}" data-symbol="person" data-name="{{ k.briefname }}" data-zusatz="{{ k.adresszusatz or '' }}" data-strasse="{{ k.strasse or '' }}" data-plz="{{ k.plz or '' }}" data-ort="{{ k.ort or '' }}" data-land="{{ k.land or 'Deutschland' }}">{{ k.name }} ({{ k.kundennummer }})</option>
+{%- endmacro %}
+
 {% macro rechnungsstatus(r) -%}
 {% if r.status == "entwurf" %}<span class="status status-aus">Entwurf</span>
 {% elif r.ueberfaellig %}<span class="status status-rot" title="Fällig seit {{ r.faellig_am | datum }}">überfällig</span>

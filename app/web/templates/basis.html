@@ -12,8 +12,11 @@
   <script src="{{ url_for('static', filename='js/htmx.min.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/positionen.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/auswahl.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/plz.js') }}" defer></script>
 </head>
 <body>
+  <a class="sprunglink" href="#inhalt">Zum Inhalt springen</a>
   <header class="leiste">
     <a class="marke" href="{{ url_for('allgemein.start') }}"><img src="{{ url_for('static', filename='img/steuy-signet.svg') }}" alt="" width="26" height="26"><span>steuy</span></a>
     {% block navigation %}
@@ -68,7 +71,7 @@
     </div>
     {% endblock %}
   </header>
-  <main class="inhalt {% block inhalt_klasse %}{% endblock %}">
+  <main id="inhalt" tabindex="-1" class="inhalt {% block inhalt_klasse %}{% endblock %}">
     {% with meldungen = get_flashed_messages() %}
     {% for meldung in meldungen %}
     <div class="meldung" role="status">{{ icon("haken") }} {{ meldung }}</div>
@@ -102,5 +105,6 @@
   </aside>
   <script src="{{ url_for('static', filename='js/rundgang.js') }}" defer></script>
   {% endif %}
+  {% if chat_hilfe and not rundgang %}{% include "chat_hilfe.html" %}{% endif %}
 </body>
 </html>
