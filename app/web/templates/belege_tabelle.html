@@ -7,7 +7,7 @@
     <thead><tr><th>Datei</th>{{ spalte("Erkannt", "partner", ep, filter, ansicht) }}{{ spalte("Nummer", "nummer", ep, filter, ansicht) }}{{ spalte("Hochgeladen", "datum", ep, filter, ansicht) }}{{ spalte("Betrag", "betrag", ep, filter, ansicht, "rechts") }}</tr></thead>
     <tbody>
       {% for z in zeilen %}
-      <tr>
+      <tr data-vorschau="{{ url_for('belege.beleg_vorschau_spalte', beleg_id=z.id) }}">
         <td><a class="zeilenlink" href="{{ url_for('belege.beleg', beleg_id=z.id) }}">{{ z.objekt.dateiname }}</a></td>
         <td>{{ z.partner or "–" }}{% if z.objekt.ki_status in ("wartet", "laeuft") %}<div class="hinweis">KI liest …</div>{% endif %}</td>
         <td>{{ z.nummer or "–" }}</td>
@@ -25,7 +25,7 @@
     <tbody>
       {% for z in zeilen %}
       {% if z.typ == "rechnung" %}
-      <tr>
+      <tr data-vorschau="{{ url_for('rechnungen.vorschau_spalte', rechnung_id=z.id) }}">
         <td><a class="zeilenlink" href="{{ url_for('rechnungen.detail', rechnung_id=z.id) }}">{{ z.partner or "–" }}</a><div class="hinweis">{{ z.objekt.belegname }}</div></td>
         <td>{{ z.nummer or "–" }}</td>
         <td>{{ z.datum | datum }}</td>
@@ -34,7 +34,7 @@
         <td class="rechts betrag">{{ z.betrag_cent | euro }}</td>
       </tr>
       {% else %}
-      <tr>
+      <tr data-vorschau="{{ url_for('belege.buchung_vorschau_spalte', buchung_id=z.id) }}">
         <td><a class="zeilenlink" href="{{ url_for('belege.buchung', buchung_id=z.id) }}">{{ z.partner or "–" }}</a><div class="hinweis">{{ "Einnahme" if z.objekt.art == "einnahme" else "Ausgabe" }}</div></td>
         <td>{{ z.nummer or "–" }}</td>
         <td>{{ z.datum | datum }}</td>

@@ -1,0 +1,24 @@
+{# Vorschau rechts neben den Listen: Knöpfe, erste Seite des Belegs, wichtigste Angaben.
+   Wird beim Klick auf eine Zeile nachgeladen (vorschau.js). #}
+{% from "teile.html" import rechnungsstatus %}
+{% from "liste_teile.html" import buchungsstatus %}
+<div class="vorschau-kopf">
+  <h2>{{ v.titel }}</h2>
+  {% if v.untertitel %}<p class="hinweis">{{ v.untertitel }}</p>{% endif %}
+</div>
+<div class="vorschau-aktionen">
+  <a class="knopf knopf-primaer" href="{{ v.ziel }}">{{ v.ziel_name }}</a>
+  {% for name, url in v.aktionen %}<a class="knopf" href="{{ url }}">{{ name }}</a>{% endfor %}
+</div>
+{% if v.bild %}
+<a class="vorschau-blatt" href="{{ v.datei }}" target="_blank" rel="noopener" title="In voller Größe öffnen"><img src="{{ v.bild }}" alt="Vorschau: {{ v.titel }}"></a>
+{% elif v.datei %}
+<p><a href="{{ v.datei }}" target="_blank" rel="noopener">Datei öffnen</a></p>
+{% else %}
+<p class="hinweis">Zu dieser Buchung ist keine Datei abgelegt.</p>
+{% endif %}
+<dl class="vorschau-angaben">
+  {% if rechnung %}<dt>Status</dt><dd>{{ rechnungsstatus(rechnung) }}</dd>
+  {% elif buchung %}<dt>Status</dt><dd>{{ buchungsstatus(buchung) }}</dd>{% endif %}
+  {% for name, wert in v.angaben if wert %}<dt>{{ name }}</dt><dd>{{ wert }}</dd>{% endfor %}
+</dl>

@@ -1,0 +1,26 @@
+{# Übersicht zu einem Artikel neben der Liste, die Grunddaten lassen sich gleich ändern #}
+{% from "formular.html" import feld %}
+<div class="vorschau-kopf">
+  <h2>{{ a.bezeichnung }}</h2>
+  <p class="hinweis">{{ ["Produkt" if a.typ == "produkt" else "Service", a.artikelnummer and "Nr. " ~ a.artikelnummer, "archiviert" if a.archiviert] | select | join(" · ") }}</p>
+</div>
+{% if meldung %}<div class="meldung abstand-oben" role="status">{{ meldung }}</div>{% endif %}
+<dl class="vorschau-angaben">
+  <dt>Preis</dt><dd>{{ a.preis_cent | euro }} je {{ a.einheit }}</dd>
+  <dt>Auf Rechnungen</dt><dd>{% if nutzung.anzahl %}{{ nutzung.anzahl }}×, zuletzt {{ nutzung.zuletzt | datum }}{% else %}noch nie{% endif %}</dd>
+  {% if a.gtin %}<dt>GTIN/EAN</dt><dd>{{ a.gtin }}</dd>{% endif %}
+  {% if a.notiz %}<dt>Notiz (intern)</dt><dd class="notiz">{{ a.notiz }}</dd>{% endif %}
+  {% if not formular and a.beschreibung %}<dt>Beschreibung</dt><dd class="notiz">{{ a.beschreibung }}</dd>{% endif %}
+</dl>
+{% if formular %}
+<form class="schnellformular" method="post" action="{{ url_for('artikel.schnell', artikel_id=a.id) }}" hx-post="{{ url_for('artikel.schnell', artikel_id=a.id) }}" hx-target="#vorschau-spalte" novalidate>
+  <h3 class="vorschau-zwischen">Grunddaten ändern</h3>
+  {{ formular.csrf_token }}
+  {{ feld(formular.bezeichnung) }}
+  <div class="feldpaar">{{ feld(formular.preis) }}{{ feld(formular.einheit) }}</div>
+  {{ feld(formular.beschreibung) }}
+  <p class="hinweis">Gilt für neue Angebote und Rechnungen. Bestehende bleiben, wie sie sind.</p>
+  <div class="vorschau-aktionen"><button class="knopf knopf-primaer" type="submit">Speichern</button><a class="knopf knopf-text" href="{{ url_for('artikel.bearbeiten', artikel_id=a.id) }}">Alle Felder</a></div>
+</form>
+<form class="vorschau-fuss" method="post" action="{{ url_for('artikel.archivieren', artikel_id=a.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="knopf knopf-text" type="submit">{{ "Wiederherstellen" if a.archiviert else "Archivieren" }}</button></form>
+{% endif %}

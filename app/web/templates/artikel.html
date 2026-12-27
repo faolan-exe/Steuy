@@ -1,8 +1,9 @@
 {% extends "basis.html" %}
 {% from "formular.html" import listenkopf with context %}
 {% block titel %}Artikel – steuy{% endblock %}
+{% block inhalt_klasse %}listenseite{% endblock %}
 {% block inhalt %}
-{{ listenkopf("Artikel" ~ (" (Archiv)" if archiv else ""), "artikel.liste", filter, filter_namen, suche, archiv, "Neuer Artikel", "Nach Bezeichnung, Beschreibung oder Nummer suchen") }}
+{% call listenkopf("Artikel" ~ (" (Archiv)" if archiv else ""), "artikel.liste", filter, filter_namen, suche, archiv, "Neuer Artikel", "Nach Bezeichnung, Beschreibung oder Nummer suchen", "Klick auf einen Artikel zeigt ihn hier, die Grunddaten kannst du gleich ändern.") %}
 <section class="karte">
   <div class="tabellenrahmen">
     <table class="tabelle klickbar">
@@ -17,4 +18,5 @@
 </section>
 <p class="hinweis">Als Kleinunternehmer nach § 19 UStG stellst du keine Umsatzsteuer in Rechnung. Der Preis ist der Endpreis.</p>
 {% if darf("stammdaten") and not archiv %}<p class="hinweis">Umstieg von einem anderen Programm? <a href="{{ url_for('importieren.start', art='artikel') }}">Artikel aus einer CSV-Datei importieren</a></p>{% endif %}
+{% endcall %}
 {% endblock %}

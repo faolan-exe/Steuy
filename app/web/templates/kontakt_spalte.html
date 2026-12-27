@@ -1,0 +1,54 @@
+{# Übersicht zu einem Kontakt neben der Liste, die Grunddaten lassen sich gleich ändern #}
+{% from "formular.html" import feld %}
+{% from "teile.html" import rechnungsstatus %}
+{% from "liste_teile.html" import buchungsstatus %}
+<div class="vorschau-kopf">
+  <h2>{{ k.name }}</h2>
+  <p class="hinweis">{{ [k.nummer and "Nr. " ~ k.nummer, "Kunde" if k.ist_kunde, "Lieferant" if k.ist_lieferant, "archiviert" if k.archiviert] | select | join(" · ") }}</p>
+</div>
+<div class="vorschau-aktionen">
+  {% if darf("entwuerfe") and k.ist_kunde and not k.archiviert %}
+  <form method="post" action="{{ url_for('rechnungen.neu') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="kontakt_id" value="{{ k.id }}"><button class="knopf knopf-primaer" type="submit">Neue Rechnung</button></form>
+  <form method="post" action="{{ url_for('angebote.angebot_neu') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="kontakt_id" value="{{ k.id }}"><button class="knopf" type="submit">Neues Angebot</button></form>
+  {% endif %}
+  <a class="knopf" href="{{ url_for('kontakte.detail', kontakt_id=k.id) }}">Alles ansehen</a>
+</div>
+{% if meldung %}<div class="meldung" role="status">{{ meldung }}</div>{% endif %}
+<dl class="vorschau-angaben">
+  {% if k.strasse or k.ort %}<dt>Anschrift</dt><dd>{% if k.strasse %}{{ k.strasse }}<br>{% endif %}{{ k.plz or "" }} {{ k.ort or "" }}{% if k.land != "Deutschland" %}<br>{{ k.land }}{% endif %}</dd>{% endif %}
+  {% if k.email %}<dt>E-Mail</dt><dd><a href="mailto:{{ k.email }}">{{ k.email }}</a></dd>{% endif %}
+  {% if k.telefon %}<dt>Telefon</dt><dd><a href="tel:{{ k.telefon | replace(' ', '') }}">{{ k.telefon }}</a></dd>{% endif %}
+  {% if k.ist_kunde or u.rechnungen %}
+  <dt>Bezahlt insgesamt</dt><dd>{{ u.umsatz_cent | euro }}</dd>
+  <dt>Noch offen</dt><dd>{% if u.offen_cent %}{{ u.offen_cent | euro }}{% if u.ueberfaellig %} <span class="status status-rot">überfällig</span>{% endif %}{% else %}nichts{% endif %}</dd>
+  {% endif %}
+  {% if k.ist_lieferant or u.buchungen %}
+  <dt>Ausgaben insgesamt</dt><dd>{{ u.ausgaben_cent | euro }}</dd>
+  {% if u.zu_zahlen_cent %}<dt>Noch zu bezahlen</dt><dd>{{ u.zu_zahlen_cent | euro }}</dd>{% endif %}
+  {% endif %}
+</dl>
+{% if formular %}
+<details class="schnellformular"{% if formular.errors %} open{% endif %}>
+  <summary>Grunddaten ändern</summary>
+  <form method="post" action="{{ url_for('kontakte.schnell', kontakt_id=k.id) }}" hx-post="{{ url_for('kontakte.schnell', kontakt_id=k.id) }}" hx-target="#vorschau-spalte" novalidate>
+    {{ formular.csrf_token }}
+    {% if k.art == "firma" %}{{ feld(formular.firmenname) }}
+    {% else %}<div class="feldpaar">{{ feld(formular.vorname) }}{{ feld(formular.nachname) }}</div>{% endif %}
+    {{ feld(formular.strasse) }}
+    <div class="feldpaar plz">{{ feld(formular.plz) }}{{ feld(formular.ort) }}</div>
+    {{ feld(formular.email) }}
+    {{ feld(formular.telefon) }}
+    {{ feld(formular.notiz) }}
+    <div class="vorschau-aktionen"><button class="knopf knopf-primaer" type="submit">Speichern</button><a class="knopf knopf-text" href="{{ url_for('kontakte.bearbeiten', kontakt_id=k.id) }}">Alle Felder</a></div>
+  </form>
+</details>
+{% endif %}
+{% if letzte %}
+<h3 class="vorschau-zwischen">Zuletzt</h3>
+<ul class="vorschau-liste">
+  {% for typ, b in letzte %}
+  {% if typ == "rechnung" %}<li><a href="{{ url_for('rechnungen.detail', rechnung_id=b.id) }}">{{ b.belegname }} {{ b.anzeige_nummer }}</a><span>{{ b.summe_cent | euro }}</span><small>{{ b.rechnungsdatum | datum }}</small>{{ rechnungsstatus(b) }}</li>
+  {% else %}<li><a href="{{ url_for('belege.buchung', buchung_id=b.id) }}">{{ "Ausgabe" if b.art == "ausgabe" else "Einnahme" }} {{ b.belegnummer or "" }}</a><span>{{ (b.betrag_cent or 0) | euro }}</span><small>{{ b.belegdatum | datum }}</small>{{ buchungsstatus(b) }}</li>{% endif %}
+  {% endfor %}
+</ul>
+{% endif %}

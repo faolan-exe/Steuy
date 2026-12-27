@@ -9,7 +9,7 @@
     <tbody>
       {% for z in zeilen %}
       {% set r = z.objekt %}
-      <tr>
+      <tr data-vorschau="{{ url_for('rechnungen.vorschau_spalte', rechnung_id=r.id) }}">
         <td><a class="zeilenlink" href="{{ url_for('rechnungen.detail', rechnung_id=r.id) }}">{{ r.anzeige_nummer }}</a>{% if r.belegart == "korrektur" %}<div class="hinweis">Rechnungskorrektur</div>{% endif %}</td>
         <td>{{ kunde(r) }}</td>
         <td>{{ r.rechnungsdatum | datum }}</td>

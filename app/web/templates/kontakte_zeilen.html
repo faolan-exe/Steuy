@@ -1,5 +1,5 @@
 {% for k in kontakte %}
-<tr>
+<tr data-vorschau="{{ url_for('kontakte.vorschau_spalte', kontakt_id=k.id) }}">
   <td class="nummer">{{ k.nummer }}</td>
   <td><a class="zeilenlink" href="{{ url_for('kontakte.detail', kontakt_id=k.id) }}">{{ k.name }}</a></td>
   <td>{{ k.strasse or "" }}</td>

@@ -1,7 +1,7 @@
 from sqlalchemy import func, or_, select
 
 from app.extensions import db
-from app.models import Artikel
+from app.models import Artikel, Rechnung, Rechnungsposition
 from app.services.protokoll import protokolliere
 
 
@@ -60,6 +60,27 @@ def aendere_artikel(artikel: Artikel, daten: dict, nutzer_id: int) -> dict:
         )
         db.session.commit()
     return aenderungen
+
+
+def aendere_grunddaten(artikel: Artikel, daten: dict, nutzer_id: int) -> dict:
+    """Ändert nur die übergebenen Felder, alle anderen behalten ihren Wert."""
+    alles = {feld: getattr(artikel, feld) for feld in Artikel.FELDER}
+    alles.update((feld, wert) for feld, wert in daten.items() if feld in Artikel.FELDER)
+    return aendere_artikel(artikel, alles, nutzer_id)
+
+
+def nutzung(artikel: Artikel) -> dict:
+    """Auf wie vielen fertigen Rechnungen der Artikel steht und wann zuletzt."""
+    anzahl, zuletzt = db.session.execute(
+        select(func.count(func.distinct(Rechnung.id)), func.max(Rechnung.rechnungsdatum))
+        .join(Rechnungsposition, Rechnungsposition.rechnung_id == Rechnung.id)
+        .where(
+            Rechnungsposition.artikel_id == artikel.id,
+            Rechnung.belegart == "rechnung",
+            Rechnung.status.not_in(("entwurf", "storniert")),
+        )
+    ).one()
+    return {"anzahl": anzahl, "zuletzt": zuletzt}
 
 
 def setze_archiviert(artikel: Artikel, archiviert: bool, nutzer_id: int) -> None:

@@ -25,7 +25,7 @@ from app.domain.rollen import Recht
 from app.domain.zahlung import ZAHLUNGSARTEN, ZahlungUngueltig, offene_gebuehr
 from app.extensions import db
 from app.models import LEISTUNG_ARTEN, Artikel, Kontakt, Mahnung, Rechnung, Zahlung
-from app.services import ablage, belegliste
+from app.services import ablage, belegliste, vorschaubild
 from app.services.ablage import AblageBeschaedigt
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.mahnwesen import (
@@ -92,6 +92,7 @@ from app.services.zahlungen import (
     storniere_zahlung,
 )
 from app.web.download import kopfzeile
+from app.web.filter import datum
 from app.web.formulare import SendenFormular, ZahlungFormular
 from app.web.rechnungseditor import (
     Ansicht,
@@ -218,6 +219,57 @@ def detail(rechnung_id: int):
     if rechnung.ist_entwurf and darf(current_user, Recht.ENTWUERFE):
         return redirect(url_for("rechnungen.bearbeiten", rechnung_id=rechnung.id))
     return _detailseite(rechnung, ZahlungFormular(betrag=_als_text(rechnung.offen_cent)))
+
+
+@bp.get("/<int:rechnung_id>/vorschau-spalte")
+@braucht_recht(Recht.ANSEHEN)
+def vorschau_spalte(rechnung_id: int):
+    """Kurzfassung für die Spalte neben den Listen (vorschau.js)."""
+    r = _rechnung(rechnung_id)
+    ziel = url_for("rechnungen.detail", rechnung_id=r.id)
+    if not request.headers.get("HX-Request"):
+        return redirect(ziel)
+    aktionen = []
+    if r.ist_rechnung and r.offen_cent > 0 and darf(current_user, Recht.ZAHLUNGEN):
+        aktionen.append(("Zahlung erfassen", ziel + "#zahlungen"))
+    if r.pdf_sha256 and darf(current_user, Recht.RECHNUNGEN_VERSENDEN):
+        aktionen.append(("Senden", url_for("rechnungen.senden", rechnung_id=r.id)))
+    bearbeiten = r.ist_entwurf and darf(current_user, Recht.ENTWUERFE)
+    kontakt = r.empfaenger_name or (r.kontakt.name if r.kontakt else None)
+    return render_template(
+        "vorschau_spalte.html",
+        rechnung=r,
+        v={
+            "titel": kontakt or r.titel,
+            "untertitel": f"{r.titel} {r.anzeige_nummer}",
+            "ziel": ziel,
+            "ziel_name": "Bearbeiten" if bearbeiten else "Öffnen",
+            "aktionen": aktionen,
+            "bild": url_for("rechnungen.bild", rechnung_id=r.id),
+            "datei": url_for("rechnungen.pdf_anzeigen", rechnung_id=r.id),
+            "angaben": [
+                ("Datum", datum(r.rechnungsdatum)),
+                ("Fällig am", datum(r.faellig_am) if r.faellig_am else None),
+                ("Gültig bis", datum(r.gueltig_bis) if r.gueltig_bis else None),
+                ("Betrag", cent_zu_euro(r.summe_cent)),
+                ("Bezahlt", cent_zu_euro(r.bezahlt_cent) if r.bezahlt_cent else None),
+                ("Offen", cent_zu_euro(r.offen_cent) if r.offen_cent else None),
+            ],
+        },
+    )
+
+
+@bp.get("/<int:rechnung_id>/bild")
+@braucht_recht(Recht.ANSEHEN)
+def bild(rechnung_id: int):
+    """Erste Seite des PDFs als Bild."""
+    try:
+        inhalt = vorschaubild.erste_seite(pdf(_rechnung(rechnung_id)))
+    except AblageBeschaedigt:
+        abort(
+            500, "Die abgelegte PDF-Datei wurde verändert. Bitte aus dem Backup wiederherstellen."
+        )
+    return Response(inhalt, mimetype="image/png") if inhalt else abort(404)
 
 
 def _als_text(cent: int) -> str:

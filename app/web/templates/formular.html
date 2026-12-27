@@ -1,3 +1,4 @@
+{% from "liste_teile.html" import vorschauspalte %}
 {# Formularfelder mit Label im Rahmen, wie bei Material-Outlined-Feldern. #}
 {% macro feld(f, hinweis=None, klasse="") -%}
 <div class="feldgruppe {{ klasse }}{% if f.errors %} hat-fehler{% endif %}">
@@ -40,7 +41,10 @@
 </div>
 {%- endmacro %}
 
-{% macro listenkopf(titel, endpunkt, filter, filter_namen, suche, archiv, neu_text, platzhalter) -%}
+{# Aufruf mit {% call %}: Der Inhalt ist die Liste, rechts daneben steht die Vorschau-Spalte #}
+{% macro listenkopf(titel, endpunkt, filter, filter_namen, suche, archiv, neu_text, platzhalter, vorschautext) -%}
+<div class="listenraster">
+<div class="listenhaupt">
 <div class="seitenkopf">
   <h1>{{ titel }}</h1>
   {% if darf("stammdaten") %}
@@ -54,6 +58,7 @@
   <a href="{{ url_for(endpunkt, filter=schluessel, q=suche or None, archiv='1' if archiv else None) }}" {% if filter == schluessel %}class="aktiv" aria-current="page"{% endif %}>{{ name }}</a>
   {% endfor %}
 </nav>
+<div class="listeninhalt">
 <div class="listenwerkzeuge">
   <div class="feldgruppe suchfeld">
     <input class="feld" type="search" name="q" value="{{ suche }}" placeholder="{{ platzhalter }}" aria-label="Suche"
@@ -65,5 +70,10 @@
     {% if archiv %}<input type="hidden" name="archiv" value="1">{% endif %}
     <a href="{{ url_for(endpunkt, filter=filter, archiv=None if archiv else '1') }}">{{ "Aktive anzeigen" if archiv else "Archiv anzeigen" }}</a>
   </form>
+</div>
+{{ caller() }}
+</div>
+</div>
+{{ vorschauspalte(vorschautext) }}
 </div>
 {%- endmacro %}

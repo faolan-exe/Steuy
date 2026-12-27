@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.15.1" src="https://img.shields.io/badge/Version-0.15.1-0f7c80"></a>
+  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.16.0" src="https://img.shields.io/badge/Version-0.16.0-0f7c80"></a>
   <img alt="Status: Alpha" src="https://img.shields.io/badge/Status-Alpha-c62828">
   <a href="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="E-Rechnung: ZUGFeRD und XRechnung" src="https://img.shields.io/badge/E--Rechnung-ZUGFeRD%20%C2%B7%20XRechnung-2f6fb6">
@@ -61,6 +61,8 @@ GitHub, ob es eine neue Version gibt (abschaltbar unter *Einstellungen → Updat
 - **Angebote, Rechnungen, Lieferscheine:** fortlaufende Nummern, Kunden und Artikel aus der Liste (Artikel werden beim Tippen
   vorgeschlagen), aus dem Angebot mit einem Klick die Rechnung. Korrekturen laufen sauber über Rechnungskorrektur oder Storno.
   *Finalisieren und senden* in einem Schritt.
+- **Vorschau neben der Liste:** Klick auf Rechnung, Angebot oder Beleg zeigt ihn rechts daneben. Bei Kontakten und Artikeln
+  stehen dort Übersicht und Grunddaten, die du gleich ändern kannst.
 - **E-Rechnung, amtlich geprüft:** jede Rechnung als ZUGFeRD-PDF (EN 16931), für Behörden als XRechnung. Vor dem Festschreiben
   prüft steuy sie gegen dieselben Regeln wie das KoSIT-Prüftool. Eine fehlerhafte E-Rechnung wird gar nicht erst festgeschrieben.
 - **Kundenportal:** Jede Mail enthält einen persönlichen Link. Dein Kunde sieht dort den Stand, lädt PDF und E-Rechnung,

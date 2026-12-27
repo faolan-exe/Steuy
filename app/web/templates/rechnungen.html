@@ -1,7 +1,10 @@
 {% extends "basis.html" %}
-{% from "liste_teile.html" import suchleiste %}
+{% from "liste_teile.html" import suchleiste, vorschauspalte %}
 {% block titel %}{{ "Angebote" if angebote else "Rechnungen" }} – steuy{% endblock %}
+{% block inhalt_klasse %}listenseite{% endblock %}
 {% block inhalt %}
+<div class="listenraster">
+  <div class="listenhaupt">
 <div class="seitenkopf">
   <h1>{{ "Angebote" if angebote else "Rechnungen" }}{% if angebote %}{{ hilfe("angebot") }}{% endif %}</h1>
   {% if not angebote %}<a class="knopf knopf-text" href="{{ url_for('wiederkehrend.liste') }}">Wiederkehrende Rechnungen</a>{% endif %}
@@ -19,8 +22,13 @@
   <a href="{{ url_for('angebote.angebote' if angebote else 'rechnungen.liste', filter=schluessel) }}" {% if filter == schluessel %}class="aktiv" aria-current="page"{% endif %}>{{ name }}</a>
   {% endfor %}
 </nav>
+<div class="listeninhalt">
 {{ suchleiste("angebote.angebote" if angebote else "rechnungen.liste", filter, ansicht, "Suche nach Name, Nummer oder Betrag", sortierungen) }}
 <section class="karte" id="liste">
   {% include "rechnungen_tabelle.html" %}
 </section>
+  </div>
+  </div>
+  {{ vorschauspalte() }}
+</div>
 {% endblock %}

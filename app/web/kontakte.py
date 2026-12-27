@@ -5,16 +5,18 @@ from app.domain.rollen import Recht
 from app.extensions import db
 from app.models import Kontakt, Rechnung
 from app.services.kontakte import (
+    aendere_grunddaten,
     aendere_kontakt,
     gleichnamige_kontakte,
     lege_kontakt_an,
+    letzte_belege,
     setze_archiviert,
     suche_kontakte,
     typ_von,
     uebersicht,
 )
 from app.services.rechte import darf
-from app.web.formulare import KontaktFormular
+from app.web.formulare import KontaktFormular, KontaktSchnellFormular
 from app.web.rechte import braucht_recht
 
 bp = Blueprint("kontakte", __name__, url_prefix="/kontakte")
@@ -113,6 +115,46 @@ def detail(kontakt_id: int):
         u=uebersicht(kontakt),
         konto_moeglich=_konto_moeglich(kontakt),
     )
+
+
+def _spalte(kontakt: Kontakt, formular: KontaktSchnellFormular | None, meldung: str = "") -> str:
+    u = uebersicht(kontakt)
+    return render_template(
+        "kontakt_spalte.html",
+        k=kontakt,
+        u=u,
+        letzte=letzte_belege(u),
+        formular=formular,
+        meldung=meldung,
+    )
+
+
+@bp.get("/<int:kontakt_id>/vorschau-spalte")
+@braucht_recht(Recht.ANSEHEN)
+def vorschau_spalte(kontakt_id: int):
+    """Übersicht für die Spalte neben der Liste (vorschau.js)."""
+    kontakt = _kontakt(kontakt_id)
+    if not request.headers.get("HX-Request"):
+        return redirect(url_for("kontakte.detail", kontakt_id=kontakt.id))
+    aendern = darf(current_user, Recht.STAMMDATEN)
+    return _spalte(kontakt, KontaktSchnellFormular(kontakt) if aendern else None)
+
+
+@bp.post("/<int:kontakt_id>/schnell")
+@braucht_recht(Recht.STAMMDATEN)
+def schnell(kontakt_id: int):
+    """Grunddaten aus der Spalte neben der Liste ändern."""
+    kontakt = _kontakt(kontakt_id)
+    formular = KontaktSchnellFormular(kontakt)
+    if not formular.validate_on_submit():
+        return _spalte(kontakt, formular)
+    aenderungen = aendere_grunddaten(kontakt, formular.data, current_user.id)
+    meldung = "Gespeichert." if aenderungen else "Keine Änderungen."
+    if not request.headers.get("HX-Request"):
+        flash(meldung)
+        return redirect(url_for("kontakte.detail", kontakt_id=kontakt.id))
+    # Die Liste links lädt sich danach neu (vorschau.js)
+    return _spalte(kontakt, KontaktSchnellFormular(kontakt), meldung), {"HX-Trigger": "liste-neu"}
 
 
 @bp.route("/<int:kontakt_id>/bearbeiten", methods=["GET", "POST"])

@@ -352,6 +352,30 @@ class KontaktFormular(FlaskForm):
                 feld.render_kw = {**(feld.render_kw or {}), "autocomplete": "off"}
 
 
+class KontaktSchnellFormular(KontaktFormular):
+    """Nur die Grunddaten, für die Spalte neben der Liste. Alles andere bleibt unverändert."""
+
+    art = typ = anrede = adresszusatz = land = leitweg_id = None
+    steuernummer = ust_idnr = mahnsperre = None
+
+    def __init__(self, kontakt):
+        self.kontakt = kontakt
+        super().__init__(obj=kontakt)
+
+    def validate_firmenname(self, feld):
+        if self.kontakt.art == "firma" and not (feld.data or "").strip():
+            raise ValidationError("Firmenname fehlt.")
+
+    def validate_nachname(self, feld):
+        if self.kontakt.art == "person" and not (feld.data or "").strip():
+            raise ValidationError("Nachname fehlt.")
+
+    def validate_plz(self, feld):
+        deutsch = self.kontakt.land == "Deutschland"
+        if deutsch and feld.data and not re.fullmatch(r"\d{5}", feld.data.strip()):
+            raise ValidationError("Bitte fünfstellige Postleitzahl.")
+
+
 class ArtikelFormular(FlaskForm):
     typ = RadioField(
         "Typ", choices=[("produkt", "Produkt"), ("service", "Service")], default="produkt"
@@ -375,6 +399,12 @@ class ArtikelFormular(FlaskForm):
             self.preis_cent = euro_zu_cent(feld.data)
         except GeldFormatFehler as fehler:
             raise ValidationError(str(fehler).split(":")[0] + ".") from fehler
+
+
+class ArtikelSchnellFormular(ArtikelFormular):
+    """Nur die Grunddaten, für die Spalte neben der Liste. Alles andere bleibt unverändert."""
+
+    typ = artikelnummer = gtin = notiz = None
 
 
 def pruefe_iban_feld(form, feld):

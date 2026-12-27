@@ -1,5 +1,5 @@
 {% for a in artikelliste %}
-<tr>
+<tr data-vorschau="{{ url_for('artikel.vorschau_spalte', artikel_id=a.id) }}">
   <td>
     {% if darf("stammdaten") %}<a class="zeilenlink" href="{{ url_for('artikel.bearbeiten', artikel_id=a.id) }}">{{ a.bezeichnung }}</a>{% else %}{{ a.bezeichnung }}{% endif %}
     {% if a.artikelnummer %}<div class="hinweis">{{ a.artikelnummer }}</div>{% endif %}

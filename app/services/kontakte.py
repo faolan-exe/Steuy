@@ -85,6 +85,27 @@ def aendere_kontakt(kontakt: Kontakt, daten: dict, nutzer_id: int) -> list[str]:
     return geaendert
 
 
+def aendere_grunddaten(kontakt: Kontakt, daten: dict, nutzer_id: int) -> list[str]:
+    """Ändert nur die übergebenen Felder, alle anderen behalten ihren Wert."""
+    bisher = {feld: getattr(kontakt, feld) for feld in Kontakt.FELDER}
+    alles = {**bisher, "typ": typ_von(kontakt), "mahnsperre": kontakt.mahnsperre}
+    alles.update((feld, wert) for feld, wert in daten.items() if feld in Kontakt.FELDER)
+    return aendere_kontakt(kontakt, alles, nutzer_id)
+
+
+def letzte_belege(uebersicht: dict, anzahl: int = 5) -> list[tuple[str, object]]:
+    """Die neuesten Rechnungen, Angebote und Buchungen aus uebersicht()."""
+    belege = [("rechnung", r) for r in uebersicht["rechnungen"] + uebersicht["angebote"]]
+    belege += [("buchung", b) for b in uebersicht["buchungen"]]
+
+    def tag(eintrag) -> date:
+        typ, beleg = eintrag
+        wert = beleg.rechnungsdatum if typ == "rechnung" else beleg.belegdatum
+        return wert or date.min
+
+    return sorted(belege, key=tag, reverse=True)[:anzahl]
+
+
 def setze_archiviert(kontakt: Kontakt, archiviert: bool, nutzer_id: int) -> None:
     if kontakt.archiviert == archiviert:
         return

@@ -20,7 +20,7 @@ from app.domain.rollen import Recht
 from app.domain.zahlung import ZAHLUNGSARTEN, ZahlungUngueltig
 from app.extensions import db
 from app.models import Beleg, Buchung, Kontakt
-from app.services import ablage, belegliste, ki, ki_belege
+from app.services import ablage, belegliste, ki, ki_belege, vorschaubild
 from app.services.ablage import AblageBeschaedigt
 from app.services.anlagen import abschreibung_sinnvoll, ueber_gwg_grenze
 from app.services.belege import (
@@ -49,6 +49,7 @@ from app.services.buchungen import (
 )
 from app.services.rechnungen import suche_rechnungen
 from app.services.rechte import darf
+from app.web.filter import datum
 from app.web.formulare import BuchungFormular, BuchungsZahlungFormular
 from app.web.rechte import braucht_recht
 
@@ -278,6 +279,95 @@ def datei(beleg_id: int):
     if beleg.mime != "application/pdf":
         headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'"
     return Response(inhalt, mimetype=mime, headers=headers)
+
+
+@bp.get("/belege/<int:beleg_id>/bild")
+@braucht_recht(Recht.ANSEHEN)
+def bild(beleg_id: int):
+    """Erste Seite eines PDF-Belegs als Bild, für die Vorschau neben der Liste."""
+    beleg = _beleg(beleg_id)
+    if beleg.mime != "application/pdf":
+        abort(404)
+    try:
+        inhalt = vorschaubild.erste_seite(ablage.lies(beleg.sha256))
+    except AblageBeschaedigt:
+        abort(500, "Die abgelegte Datei wurde verändert. Bitte aus dem Backup wiederherstellen.")
+    return Response(inhalt, mimetype="image/png") if inhalt else abort(404)
+
+
+def _dateiadressen(beleg: Beleg | None) -> dict:
+    if beleg is None:
+        return {"bild": None, "datei": None}
+    datei = url_for("belege.datei", beleg_id=beleg.id)
+    bild = None
+    if beleg.mime == "application/pdf":
+        bild = url_for("belege.bild", beleg_id=beleg.id)
+    elif beleg.mime.startswith("image/"):
+        bild = datei
+    return {"bild": bild, "datei": datei}
+
+
+@bp.get("/belege/<int:beleg_id>/vorschau-spalte")
+@braucht_recht(Recht.ANSEHEN)
+def beleg_vorschau_spalte(beleg_id: int):
+    """Kurzfassung eines noch nicht gebuchten Belegs für die Spalte neben der Liste."""
+    beleg = _beleg(beleg_id)
+    ziel = url_for("belege.beleg", beleg_id=beleg.id)
+    if not request.headers.get("HX-Request"):
+        return redirect(ziel)
+    zeile = belegliste.aus_beleg(beleg)
+    pruefen = not beleg.verworfen and darf(current_user, Recht.BELEGE)
+    return render_template(
+        "vorschau_spalte.html",
+        v={
+            "titel": zeile.partner or beleg.dateiname,
+            "untertitel": beleg.dateiname if zeile.partner else None,
+            "ziel": ziel,
+            "ziel_name": "Prüfen und buchen" if pruefen else "Öffnen",
+            "aktionen": [],
+            **_dateiadressen(beleg),
+            "angaben": [
+                ("Hochgeladen", datum(zeile.datum)),
+                ("Belegnummer", zeile.nummer),
+                ("Betrag", cent_zu_euro(zeile.betrag_cent) if zeile.betrag_cent else None),
+            ],
+        },
+    )
+
+
+@bp.get("/buchungen/<int:buchung_id>/vorschau-spalte")
+@braucht_recht(Recht.ANSEHEN)
+def buchung_vorschau_spalte(buchung_id: int):
+    """Kurzfassung einer Buchung für die Spalte neben der Liste."""
+    b = _buchung(buchung_id)
+    ziel = url_for("belege.buchung", buchung_id=b.id)
+    if not request.headers.get("HX-Request"):
+        return redirect(ziel)
+    art = "Ausgabe" if b.art == "ausgabe" else "Einnahme"
+    zahlbar = not b.ist_entwurf and b.offen_cent > 0 and darf(current_user, Recht.ZAHLUNGEN)
+    bearbeiten = b.ist_entwurf and darf(current_user, Recht.BELEGE)
+    anteil = b.betrieblich_prozent
+    return render_template(
+        "vorschau_spalte.html",
+        buchung=b,
+        v={
+            "titel": b.partner or art,
+            "untertitel": " ".join(filter(None, (art, b.belegnummer))),
+            "ziel": ziel,
+            "ziel_name": "Bearbeiten" if bearbeiten else "Öffnen",
+            "aktionen": [("Zahlung erfassen", ziel + "#zahlungen")] if zahlbar else [],
+            **_dateiadressen(b.beleg),
+            "angaben": [
+                ("Datum", datum(b.belegdatum)),
+                ("Kategorie", b.kategorie.name if b.kategorie else None),
+                ("Kontakt", b.kontakt.name if b.kontakt else None),
+                ("Beschreibung", b.beschreibung),
+                ("Betrag", cent_zu_euro(b.betrag_cent or 0)),
+                ("Betrieblich", f"{anteil} %" if anteil != 100 else None),
+                ("Offen", cent_zu_euro(b.offen_cent) if zahlbar else None),
+            ],
+        },
+    )
 
 
 @bp.route("/belege/<int:beleg_id>", methods=["GET", "POST"])

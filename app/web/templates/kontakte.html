@@ -1,8 +1,9 @@
 {% extends "basis.html" %}
 {% from "formular.html" import listenkopf with context %}
 {% block titel %}Kontakte – steuy{% endblock %}
+{% block inhalt_klasse %}listenseite{% endblock %}
 {% block inhalt %}
-{{ listenkopf("Kontakte" ~ (" (Archiv)" if archiv else ""), "kontakte.liste", filter, filter_namen, suche, archiv, "Neuen Kontakt anlegen", "Nach Name, Nummer, Ort oder E-Mail suchen") }}
+{% call listenkopf("Kontakte" ~ (" (Archiv)" if archiv else ""), "kontakte.liste", filter, filter_namen, suche, archiv, "Neuen Kontakt anlegen", "Nach Name, Nummer, Ort oder E-Mail suchen", "Klick auf einen Kontakt zeigt hier die Übersicht und die Grunddaten zum Ändern.") %}
 <section class="karte">
   <div class="tabellenrahmen">
     <table class="tabelle klickbar">
@@ -16,4 +17,5 @@
   </div>
 </section>
 {% if darf("stammdaten") and not archiv %}<p class="hinweis">Umstieg von einem anderen Programm? <a href="{{ url_for('importieren.start', art='kontakte') }}">Kontakte aus einer CSV-Datei importieren</a></p>{% endif %}
+{% endcall %}
 {% endblock %}

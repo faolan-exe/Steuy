@@ -8,11 +8,14 @@ from app.models import Artikel
 from app.services.artikel import (
     ArtikelnummerVergeben,
     aendere_artikel,
+    aendere_grunddaten,
     lege_artikel_an,
+    nutzung,
     setze_archiviert,
     suche_artikel,
 )
-from app.web.formulare import ArtikelFormular
+from app.services.rechte import darf
+from app.web.formulare import ArtikelFormular, ArtikelSchnellFormular
 from app.web.rechte import braucht_recht
 
 bp = Blueprint("artikel", __name__, url_prefix="/artikel")
@@ -60,6 +63,49 @@ def neu():
             flash(f"{artikel.bezeichnung} wurde angelegt.")
             return redirect(url_for("artikel.liste"))
     return render_template("artikel_formular.html", formular=formular, artikel=None)
+
+
+def _schnellformular(artikel: Artikel) -> ArtikelSchnellFormular:
+    return ArtikelSchnellFormular(obj=artikel, preis=cent_zu_euro(artikel.preis_cent)[:-2])
+
+
+def _spalte(artikel: Artikel, formular: ArtikelSchnellFormular | None, meldung: str = "") -> str:
+    return render_template(
+        "artikel_spalte.html",
+        a=artikel,
+        nutzung=nutzung(artikel),
+        formular=formular,
+        meldung=meldung,
+    )
+
+
+@bp.get("/<int:artikel_id>/vorschau-spalte")
+@braucht_recht(Recht.ANSEHEN)
+def vorschau_spalte(artikel_id: int):
+    """Übersicht für die Spalte neben der Liste (vorschau.js)."""
+    artikel = _artikel(artikel_id)
+    aendern = darf(current_user, Recht.STAMMDATEN)
+    if not request.headers.get("HX-Request"):
+        ziel = url_for("artikel.bearbeiten", artikel_id=artikel.id) if aendern else None
+        return redirect(ziel or url_for("artikel.liste"))
+    return _spalte(artikel, _schnellformular(artikel) if aendern else None)
+
+
+@bp.post("/<int:artikel_id>/schnell")
+@braucht_recht(Recht.STAMMDATEN)
+def schnell(artikel_id: int):
+    """Grunddaten aus der Spalte neben der Liste ändern."""
+    artikel = _artikel(artikel_id)
+    formular = _schnellformular(artikel)
+    if not formular.validate_on_submit():
+        return _spalte(artikel, formular)
+    aenderungen = aendere_grunddaten(artikel, _daten(formular), current_user.id)
+    meldung = "Gespeichert." if aenderungen else "Keine Änderungen."
+    if not request.headers.get("HX-Request"):
+        flash(meldung)
+        return redirect(url_for("artikel.liste"))
+    # Die Liste links lädt sich danach neu (vorschau.js)
+    return _spalte(artikel, _schnellformular(artikel), meldung), {"HX-Trigger": "liste-neu"}
 
 
 @bp.route("/<int:artikel_id>/bearbeiten", methods=["GET", "POST"])

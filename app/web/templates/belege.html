@@ -1,8 +1,11 @@
 {% extends "basis.html" %}
 {% from "icons.html" import icon %}
-{% from "liste_teile.html" import suchleiste %}
+{% from "liste_teile.html" import suchleiste, vorschauspalte %}
 {% block titel %}Belege – steuy{% endblock %}
+{% block inhalt_klasse %}listenseite{% endblock %}
 {% block inhalt %}
+<div class="listenraster">
+  <div class="listenhaupt">
 <div class="seitenkopf">
   <h1>Belege{{ hilfe("beleg") }}</h1>
   {% if darf("belege") %}
@@ -16,6 +19,7 @@
   <a href="{{ url_for('belege.liste', filter=schluessel) }}" {% if filter == schluessel %}class="aktiv" aria-current="page"{% endif %}>{{ name }}{% if schluessel == "pruefen" and anzahl_neu %}<span class="zaehler-badge">{{ anzahl_neu }}</span>{% endif %}</a>
   {% endfor %}
 </nav>
+<div class="listeninhalt">
 
 {% if darf("belege") %}
 <form method="post" action="{{ url_for('belege.hochladen') }}" enctype="multipart/form-data" class="ablagezone" id="ablagezone">
@@ -50,4 +54,8 @@
 <section class="karte" id="liste">
   {% include "belege_tabelle.html" %}
 </section>
+  </div>
+  </div>
+  {{ vorschauspalte() }}
+</div>
 {% endblock %}
