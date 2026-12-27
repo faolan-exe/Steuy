@@ -1664,6 +1664,30 @@ def stueckserver(stuecke):
     return server, gesendet
 
 
+@pytest.mark.parametrize(
+    ("kopf", "ende"),
+    [
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n", b""),
+        (b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 12\r\n\r\n", b""),
+        (b"HTTP/1.0 200 OK\r\nContent-Length: 12\r\n\r\n", b""),
+        (b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n", b""),
+        (
+            b"HTTP/1.1 200 OK\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\nc\r\n",
+            b"\r\n0\r\n\r\n",
+        ),
+    ],
+    ids=["keep-alive", "close", "http10", "ohne-laenge", "chunked-close"],
+)
+def test_antwort_kommt_an_auch_wenn_der_server_die_verbindung_schliesst(kopf, ende):
+    """Schließt der Server (oder ein Proxy davor) nach jeder Antwort, war der Socket schon frei,
+    als steuy die nächste Frist setzen wollte. Der Abgleich meldete dann „nicht erreichbar“."""
+    server, _gesendet = stueckserver([kopf, b'{"ok": ', b"true}", ende])
+    adresse = f"http://127.0.0.1:{server.getsockname()[1]}"
+    status, inhalt = portalverbindung._sende("GET", adresse, "/", b"", {}, 5.0)
+    server.close()
+    assert (status, inhalt) == (200, b'{"ok": true}')
+
+
 def test_antwort_wird_nie_ueber_die_obergrenze_gelesen(monkeypatch):
     """Eine Antwort in Stücken mit der Länge −1 brachte http.client dazu, bis zum Ende der
     Verbindung zu lesen, an der Obergrenze vorbei."""

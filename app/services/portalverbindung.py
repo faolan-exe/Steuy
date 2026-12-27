@@ -182,7 +182,9 @@ def _hole(
         # Ein Puffer, keine Liste von Stücken: Ein Server, der die Antwort in Millionen
         # Ein-Byte-Stücken schickt, kostet sonst das Hundertfache an Speicher
         puffer = bytearray()
-        while len(puffer) <= MAX_ANTWORT:
+        # isclosed: Kündigt der Server „Connection: close“ an, gibt http.client den Socket frei,
+        # sobald die angekündigte Länge gelesen ist. Danach ließe sich keine Frist mehr setzen.
+        while len(puffer) <= MAX_ANTWORT and not antwort.isclosed():
             sock.settimeout(rest())
             stueck = antwort.read1(65536)
             if not stueck:
