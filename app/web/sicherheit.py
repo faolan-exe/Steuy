@@ -28,7 +28,7 @@ def csp(skript_nonce: str) -> str:
         "font-src 'self' data:; "
         "connect-src 'self'; "
         "frame-src 'self' blob:; "
-        "object-src 'self'; "
+        "object-src 'none'; "
         "frame-ancestors 'self'; "
         "base-uri 'self'; "
         "form-action 'self'"
@@ -51,6 +51,8 @@ def registriere(app: Flask) -> None:
         k.setdefault("Content-Security-Policy", csp(nonce()))
         if request.endpoint != "static":
             k.setdefault("Cache-Control", "no-store")
+            # Eine Buchhaltung gehört in keine Suchmaschine, auch nicht ihre Anmeldeseite
+            k.setdefault("X-Robots-Tag", "noindex, nofollow")
         if request.is_secure:
             k.setdefault("Strict-Transport-Security", "max-age=31536000")
         return antwort

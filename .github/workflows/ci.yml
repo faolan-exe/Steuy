@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# Die Abläufe lesen nur den Code, sie brauchen keine Schreibrechte im Repository
+permissions:
+  contents: read
+
 jobs:
   pruefen:
     runs-on: ubuntu-latest
@@ -29,13 +33,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Systembibliotheken für PDF (ADR 0008)
-        run: sudo apt-get update -q && sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core tesseract-ocr tesseract-ocr-deu
+        # nginx: tests/test_webserver.py prüft die Webserver-Einrichtung mit einem echten nginx
+        run: sudo apt-get update -q && sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core tesseract-ocr tesseract-ocr-deu nginx-light
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
       - name: Tests
         run: uv run pytest
+      - name: Bekannte Lücken in den Abhängigkeiten
+        # Schlägt fehl, sobald es für ein verwendetes Paket eine Lücke mit verfügbarem Fix gibt
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/req.txt" -q
+          uvx pip-audit -r "$RUNNER_TEMP/req.txt" --disable-pip --progress-spinner off --ignore-vuln CVE-2026-137940
 
   docker:
     # Baut das Image, startet App und Datenbank wie auf einem Server und prüft die Sicherung
@@ -50,6 +60,21 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:8000/gesund
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/einrichtung)" = 200
+      - name: Container sind eingeschränkt, Datenordner trotzdem beschreibbar
+        run: |
+          # Programmordner nur lesbar, keine Sonderrechte
+          docker compose exec -T app sh -c '! touch /app/x 2> /dev/null'
+          docker compose exec -T app sh -c 'touch /tmp/x /daten/ablage/x /daten/archiv-upload/x && rm /tmp/x /daten/ablage/x /daten/archiv-upload/x'
+          test "$(docker compose exec -T app sh -c 'grep CapBnd /proc/1/status' | awk '{print $2}')" = 0000000000000000
+          # Das Passwort der Hauptrolle der Datenbank kennt die App nicht
+          docker compose exec -T app sh -c 'test -z "${DATABASE_URL:-}"'
+          ! docker compose exec -T app env | grep -q "POSTGRES_PASSWORD"
+          # Die App läuft mit der eingeschränkten Datenbankrolle, nicht mit der Hauptrolle
+          test "$(docker compose exec -T db psql -U steuy -d steuy -Atc "SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = 'steuy_app'")" = f
+          test "$(docker compose exec -T db psql -U steuy -d steuy -Atc "SELECT count(*) > 0 FROM pg_stat_activity WHERE usename = 'steuy_app'")" = t
+          test "$(docker compose exec -T db psql -U steuy -d steuy -Atc "SELECT has_table_privilege('steuy_app', 'protokoll', 'TRUNCATE')")" = f
+          # Die Scanner-Freigabe erreicht die Datenbank nicht (eigenes Netz)
+          docker compose exec -T scanfreigabe sh -c '! getent hosts db > /dev/null 2>&1'
       - name: PDF und Texterkennung im Image
         run: docker compose exec -T app python -c "import weasyprint, pytesseract; weasyprint.HTML(string='<p>Test</p>').write_pdf(); print(pytesseract.get_languages(config=''))"
       - name: Sicherung und Wiederherstellung

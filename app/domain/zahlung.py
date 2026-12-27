@@ -39,8 +39,15 @@ def pruefe_zahlung(
         )
     if datum > date.today():
         raise ZahlungUngueltig("Das Zahlungsdatum liegt in der Zukunft.")
-    if datum < rechnungsdatum.replace(year=rechnungsdatum.year - 1):
+    if datum < _ein_jahr_vorher(rechnungsdatum):
         raise ZahlungUngueltig("Das Zahlungsdatum liegt mehr als ein Jahr vor der Rechnung.")
+
+
+def _ein_jahr_vorher(tag: date) -> date:
+    try:
+        return tag.replace(year=tag.year - 1)
+    except ValueError:  # 29. Februar: Im Vorjahr gibt es den Tag nicht
+        return tag.replace(year=tag.year - 1, day=28)
 
 
 def offene_gebuehr(betrag_cent: int, angekommen_cent: int | None) -> int:

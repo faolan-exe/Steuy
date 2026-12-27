@@ -196,7 +196,7 @@ scripts/docker-sicherung.sh /var/backups/steuy     # erst sichern
 sh scripts/lxc-installieren.sh                     # holt den neuen Stand, baut und startet neu
 ```
 
-Das Skript ist wiederholbar und lässt `.env`, Daten und Webserver-Einstellungen unangetastet. Datenbank-Änderungen laufen beim Start automatisch.
+Das Skript ist wiederholbar und lässt `.env` und Daten unangetastet. Den Webserver bringt es auf den aktuellen Stand, deine eigene Seite mit `server_name` und Zertifikat bleibt dabei erhalten (siehe [steuy sicher im Internet betreiben](sicherheit.md)). Datenbank-Änderungen laufen beim Start automatisch.
 
 ### Von unterwegs erreichen (HTTPS mit eigener Domain)
 
@@ -232,7 +232,7 @@ cd /opt/steuy && docker compose up -d
 | Docker-Fehler mit `permission denied` bei `sysctl` oder `AppArmor` in einem Ubuntu-Container | Kann an der Kombination aus Proxmox, AppArmor und der Docker-Version liegen. Auf dem Proxmox-Host in `/etc/pve/lxc/<Nummer>.conf` die Zeile `lxc.apparmor.profile: unconfined` ergänzen, Container neu starten. Das lockert die Abschottung des Containers, nutze es nur, wenn nichts anderes hilft. |
 | Bauen bricht ab oder wird „Killed“ | Zu wenig Arbeitsspeicher. Dem Container vorübergehend 3 GB geben. |
 | Seite nicht erreichbar | Im Container `cd /opt/steuy && docker compose ps` zeigt, ob `app` und `db` *healthy* sind. Logs mit `docker compose logs app`. Webserver mit `systemctl status nginx` prüfen. |
-| Belege lassen sich nicht hochladen („413“) | Die nginx-Einstellung wurde geändert. In `/etc/nginx/sites-available/steuy` muss `client_max_body_size 100m;` stehen. |
+| Belege lassen sich nicht hochladen („413“) | Die nginx-Einstellung wurde geändert. Als root im Ordner von steuy `sh scripts/webserver-einrichten.sh` ausführen: Es stellt die Größen für die Upload-Seiten wieder her. |
 | Anmeldung klappt nicht nach dem Umstieg auf HTTPS | `SESSION_COOKIE_SECURE=1` darf nur gesetzt sein, wenn du wirklich über `https://` zugreifst. |
 | Meldung „SECRET_KEY fehlt“ | Die Datei `/opt/steuy/.env` fehlt oder ist leer. Das Skript noch einmal auszuführen legt sie neu an. Bei einer Wiederherstellung die alte `.env` zurückkopieren. |
 

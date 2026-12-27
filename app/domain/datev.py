@@ -96,8 +96,12 @@ def konto(kategorie: str | None, art: str, kontenrahmen: str) -> int:
     return paar[0] if kontenrahmen == "SKR03" else paar[1]
 
 
-def _text(wert: str, laenge: int) -> str:
-    return '"' + wert.replace('"', "'").replace("\r", " ").replace("\n", " ")[:laenge] + '"'
+def _text(wert: str, laenge: int, formelzeichen: str = "=+@-") -> str:
+    wert = wert.replace('"', "'").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    # Öffnet jemand die Datei in einem Tabellenprogramm, darf ein Text aus einem fremden Beleg
+    # (Lieferantenname, Buchungstext) nicht als Formel laufen: führende Formelzeichen weg.
+    wert = wert.lstrip(formelzeichen + " ")
+    return '"' + wert[:laenge] + '"'
 
 
 def _betrag(cent: int) -> str:
@@ -176,7 +180,9 @@ def buchungszeilen(posten: Posten, kontenrahmen: str) -> list[list[str]]:
             str(gkto),
             "",
             posten.datum.strftime("%d%m"),
-            _text(posten.belegfeld, 36),
+            # Belegnummern dürfen mit - oder + beginnen (danach gleicht DATEV offene Posten
+            # ab). Als Formel gefährlich sind hier nur = und @.
+            _text(posten.belegfeld, 36, formelzeichen="=@"),
             "",
             "",
             _text(text, 60),

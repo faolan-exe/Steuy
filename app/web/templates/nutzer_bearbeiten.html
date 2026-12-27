@@ -22,17 +22,38 @@
         {{ feld(formular.neues_passwort, hinweis="Nur ausfüllen, um das Passwort zurückzusetzen.") }}
       </div>
       {{ haken(formular.aktiv) }}
-      <p class="hinweis">Zwei-Faktor-Anmeldung: {{ "eingeschaltet" if person.totp_aktiv else "aus" }}.</p>
+      <p class="hinweis">Zwei-Faktor-Anmeldung: {{ "eingeschaltet" if person.totp_aktiv else "aus" }}. Ein neues Passwort meldet die Person auf allen Geräten ab und entfernt ihre Passkeys.</p>
       <p class="hinweis">Personen werden nie gelöscht, damit das Änderungsprotokoll vollständig bleibt. Zum Sperren den Haken „Zugang aktiv“ entfernen.</p>
     </div>
   </section>
   <div class="formular-fuss">
-    {% if person.totp_aktiv %}<button class="knopf knopf-text gefahr" type="submit" form="zuruecksetzen">2FA zurücksetzen</button>{% endif %}
+    {% if person.totp_aktiv or passkeys %}<button class="knopf knopf-text gefahr" type="submit" form="zuruecksetzen">2FA und Passkeys zurücksetzen</button>{% endif %}
     <a class="knopf knopf-text" href="{{ url_for('einstellungen.nutzer') }}">Abbrechen</a>
     <button type="submit" class="knopf knopf-primaer">Speichern</button>
   </div>
 </form>
-<form id="zuruecksetzen" method="post" action="{{ url_for('einstellungen.zwei_faktor_zuruecksetzen', nutzer_id=person.id) }}" data-bestaetigen="Zwei-Faktor-Anmeldung dieser Person zurücksetzen, z. B. weil das Handy verloren ist?">
+<form id="zuruecksetzen" method="post" action="{{ url_for('einstellungen.zwei_faktor_zuruecksetzen', nutzer_id=person.id) }}" data-bestaetigen="Zwei-Faktor-Anmeldung und Passkeys dieser Person zurücksetzen, z. B. weil das Handy verloren ist? Die Person wird auf allen Geräten abgemeldet.">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 </form>
+{% if passkeys %}
+<section class="karte abstand-oben" id="passkeys">
+  <div class="karte-kopf"><h2>Passkeys von {{ person.name }}</h2></div>
+  <div class="karte-inhalt">
+    <p class="hinweis">Mit jedem dieser Passkeys kann sich die Person ohne Passwort anmelden. Entferne einen, wenn das Gerät verloren ist oder du ihn nicht zuordnen kannst.</p>
+    <table class="tabelle">
+      <thead><tr><th>Name</th><th>Eingerichtet</th><th>Zuletzt benutzt</th><th></th></tr></thead>
+      <tbody>
+      {% for p in passkeys %}
+      <tr>
+        <td>{{ p.name }}</td>
+        <td>{{ p.erstellt_am | datum }}</td>
+        <td>{{ p.zuletzt_benutzt_am | datum if p.zuletzt_benutzt_am else "noch nie" }}</td>
+        <td><form method="post" action="{{ url_for('einstellungen.nutzer_passkey_loeschen', nutzer_id=person.id, passkey_id=p.id) }}" data-bestaetigen="Diesen Passkey wirklich entfernen?" data-bestaetigen-knopf="Entfernen"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="knopf knopf-text gefahr" type="submit">Entfernen</button></form></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

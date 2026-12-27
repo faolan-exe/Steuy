@@ -633,16 +633,25 @@ def ist_zahlungsliste(inhalt: bytes) -> bool:
     return all(spalte in kopf for spalte in SPALTEN)
 
 
+MAX_LISTEN_IM_ZIP = 20
+
+
 def zahlungslisten_im_zip(inhalt: bytes) -> list[bytes]:
     """Alle Zahlungslisten (Eingangs- und Ausgangsrechnungen) aus dem Lexware-ZIP."""
     gefunden = []
     try:
         with zipfile.ZipFile(io.BytesIO(inhalt)) as archiv:
-            for info in archiv.infolist():
-                if info.filename.lower().endswith(".csv") and info.file_size <= 2 * 1024 * 1024:
-                    daten = archiv.read(info.filename)
-                    if ist_zahlungsliste(daten):
-                        gefunden.append(daten)
+            # Höchstens ein paar Listen und wenige MB: Ein ZIP mit tausenden CSV-Dateien würde
+            # sonst jede einzelne entpacken und durchsuchen.
+            csv_dateien = [
+                i
+                for i in archiv.infolist()
+                if i.filename.lower().endswith(".csv") and i.file_size <= 2 * 1024 * 1024
+            ]
+            for info in csv_dateien[:MAX_LISTEN_IM_ZIP]:
+                daten = archiv.read(info.filename)
+                if ist_zahlungsliste(daten):
+                    gefunden.append(daten)
     except zipfile.BadZipFile:
         return []
     return gefunden

@@ -43,7 +43,9 @@ def test_anmeldung_falsch(client, admin, session, email, passwort):
     assert "E-Mail oder Passwort ist falsch" in antwort.get_data(as_text=True)
     assert client.get("/").status_code == 302
     aktionen = session.execute(select(Protokoll.aktion)).scalars().all()
-    assert "anmeldung_fehlgeschlagen" in aktionen
+    # Im unlöschbaren Protokoll steht nur der Fehlversuch für ein Konto, das es gibt. Sonst
+    # könnte jeder von außen das Protokoll mit erfundenen Adressen füllen.
+    assert ("anmeldung_fehlgeschlagen" in aktionen) == (email == ADMIN_EMAIL)
 
 
 def test_deaktivierter_nutzer_kann_sich_nicht_anmelden(client, admin, session):

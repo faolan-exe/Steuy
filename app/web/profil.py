@@ -11,11 +11,12 @@ from flask import (
     request,
     url_for,
 )
-from flask_login import current_user
+from flask_login import current_user, login_user
 
 from app.domain.rollen import Recht
 from app.extensions import db
 from app.services import passkey
+from app.services.anmeldung import ZuVieleVersuche, pruefe_eigenes_passwort
 from app.services.mail import eingerichtet as mail_eingerichtet
 from app.services.protokoll import protokolliere
 from app.services.zwei_faktor import (
@@ -31,9 +32,15 @@ from app.services.zwei_faktor import (
     starte_einrichtung,
     starte_mail_einrichtung,
 )
-from app.web.formulare import CodeFormular, PasswortAendernFormular
+from app.web.formulare import (
+    CodeFormular,
+    PasswortAendernFormular,
+    PasswortBestaetigenFormular,
+)
 from app.web.rechte import braucht_recht
 from app.web.schalter import schalter_antwort
+from app.web.sitzung import bestaetigt, merke_bestaetigung
+from app.web.ziel import sicherer_pfad
 
 bp = Blueprint("profil", __name__, url_prefix="/profil")
 
@@ -56,7 +63,12 @@ def profil():
         except ZweiFaktorFehler as fehler:
             formular.alt.errors.append(str(fehler))
         else:
-            flash("Passwort geändert.")
+            # Alle anderen Sitzungen dieses Kontos sind damit beendet, diese bleibt
+            login_user(current_user._get_current_object())
+            hinweis = "Passwort geändert. Auf allen anderen Geräten bist du jetzt abgemeldet."
+            if passkey.liste(current_user):
+                hinweis += " Deine Passkeys gelten weiter: Bitte prüfe unten, ob du alle kennst."
+            flash(hinweis)
             return redirect(url_for("profil.profil"))
     passkey_ok, passkey_grund = passkey.moeglich()
     return render_template(
@@ -69,9 +81,41 @@ def profil():
     )
 
 
+def _weiter_nach_bestaetigung(ziel: str) -> str:
+    return url_for("profil.bestaetigen", weiter=ziel)
+
+
+@bp.route("/bestaetigen", methods=["GET", "POST"])
+def bestaetigen():
+    """Passwort noch einmal eingeben, bevor ein Passkey oder die Zwei-Faktor-Anmeldung
+    eingerichtet wird. Ohne @braucht_recht wie zwei_faktor (siehe zugang.py)."""
+    if not current_user.is_authenticated:
+        return redirect(url_for("auth.anmelden"))
+    ziel = sicherer_pfad(request.values.get("weiter"), url_for("profil.profil"))
+    formular = PasswortBestaetigenFormular()
+    status = 200
+    if formular.validate_on_submit():
+        try:
+            richtig = pruefe_eigenes_passwort(
+                current_user, formular.passwort.data, request.remote_addr or "unbekannt"
+            )
+        except ZuVieleVersuche as sperre:
+            formular.passwort.errors.append(str(sperre))
+            status = 429
+        else:
+            if richtig:
+                merke_bestaetigung()
+                return redirect(ziel)
+            formular.passwort.errors.append("Das Passwort stimmt nicht.")
+    return render_template("profil_bestaetigen.html", formular=formular, weiter=ziel), status
+
+
 @bp.post("/passkeys/optionen")
 @braucht_recht(Recht.ANSEHEN)
 def passkey_optionen():
+    if not bestaetigt():
+        ziel = _weiter_nach_bestaetigung(url_for("profil.profil") + "#passkeys")
+        return jsonify(fehler="Bitte bestätige zuerst dein Passwort.", bestaetigen=ziel), 403
     try:
         optionen = passkey.registrierung_optionen(current_user)
     except passkey.PasskeyFehler as fehler:
@@ -82,7 +126,11 @@ def passkey_optionen():
 @bp.post("/passkeys")
 @braucht_recht(Recht.ANSEHEN)
 def passkey_registrieren():
-    daten = request.get_json(silent=True) or {}
+    daten = request.get_json(silent=True)
+    if not isinstance(daten, dict):
+        return jsonify(fehler="Ungültige Anfrage."), 400
+    if not bestaetigt():
+        return jsonify(fehler="Bitte bestätige zuerst dein Passwort."), 403
     try:
         neu = passkey.registrierung_abschliessen(
             current_user, daten.get("credential"), str(daten.get("name") or "")
@@ -112,9 +160,14 @@ def zwei_faktor():
         return redirect(url_for("auth.anmelden"))
     if current_user.totp_aktiv:
         return redirect(url_for("profil.profil"))
-
     formular = CodeFormular()
     geheimnis = offenes_geheimnis(current_user)
+    # Die Bestätigung gilt für das Anlegen des Geheimnisses. Wer den Code danach eintippt,
+    # wird nicht noch einmal gefragt: Sonst entstünde ein neues Geheimnis, und der gerade
+    # eingescannte Code passte nicht mehr.
+    if (request.method == "GET" or not geheimnis) and not bestaetigt():
+        return redirect(_weiter_nach_bestaetigung(url_for("profil.zwei_faktor")))
+
     if request.method == "GET" or not geheimnis:
         geheimnis, uri = starte_einrichtung(current_user)
     else:
@@ -144,6 +197,8 @@ def zwei_faktor_mail():
     if current_user.totp_aktiv:
         return redirect(url_for("profil.profil"))
     formular = CodeFormular()
+    if (request.method == "GET" or request.form.get("neu")) and not bestaetigt():
+        return redirect(_weiter_nach_bestaetigung(url_for("profil.zwei_faktor_mail")))
     if request.method == "GET" or request.form.get("neu"):
         try:
             starte_mail_einrichtung(current_user)

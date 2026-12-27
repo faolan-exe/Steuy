@@ -1,15 +1,40 @@
 # Betrieb mit Docker. Vorher .env anlegen (siehe .env.example und docs/betrieb.md).
 # Start: docker compose up -d   ·   Update: git pull && docker compose up -d --build
+# Protokolle begrenzen: Ohne Grenze wachsen die Dateien von Docker, bis die Platte voll ist.
+x-protokoll: &protokoll
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Für die Container mit steuy selbst: keine Sonderrechte, keine neuen Rechte über setuid,
+# Programmordner nur lesbar. Schreiben geht nur in die Datenordner (Volumes) und nach /tmp.
+x-eingeschraenkt: &eingeschraenkt
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+  tmpfs:
+    - /home/steuy/.cache
+  pids_limit: 512
+
 services:
   app:
     build: .
     image: steuy:lokal
     restart: unless-stopped
+    logging: *protokoll
+    <<: *eingeschraenkt
+    networks: [default, scan]
     environment:
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY in der .env setzen}
-      DATABASE_URL: postgresql+psycopg://steuy:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in der .env setzen}@db:5432/steuy
+      # Die Adresse der Datenbank mit der eingeschränkten Rolle schreibt der Dienst
+      # „vorbereitung“ in diese Datei. Das Passwort der Hauptrolle kennt die App nicht.
+      DATABASE_URL_DATEI: /laufzeit/datenbank
       ABLAGE_VERZEICHNIS: /daten/ablage
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
+      # Leer = automatisch: Über https bekommt das Cookie die Kennzeichnung „nur verschlüsselt“
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
       PROXY_ANZAHL: ${PROXY_ANZAHL:-0}
       NUR_HTTPS_VON_AUSSEN: ${NUR_HTTPS_VON_AUSSEN:-1}
       INTERNE_NETZE: ${INTERNE_NETZE:-}
@@ -25,12 +50,47 @@ services:
       # Nur lokal erreichbar. Von außen per Reverse Proxy mit HTTPS (docs/betrieb.md).
       - "127.0.0.1:${PORT:-8000}:8000"
     volumes:
+      - laufzeit:/laufzeit:ro
       - ablage:/daten/ablage
+      # Zwischenablage: hochgeladene Lexware-Archive bis zum Import, große Exporte
+      - zwischenspeicher:/daten/archiv-upload
+      - temp:/tmp
       # Anfrage und Stand des Updates (nur im LXC-Setup beschreibbar, siehe docs/lxc.md)
       - ./update:/daten/update
       # Scan-Eingang: Hierhin speichert der Scanner, und die Steuerung der Freigabe (docs/scanner.md)
       - scan:/daten/scan-eingang
       - freigabe:/daten/freigabe
+    depends_on:
+      db:
+        condition: service_healthy
+      vorbereitung:
+        condition: service_completed_successfully
+
+  vorbereitung:
+    # Läuft bei jedem Start einmal und endet dann. Nur dieser Dienst kennt das Passwort der
+    # Hauptrolle der Datenbank: Er bringt die Tabellen auf den neuesten Stand und richtet die
+    # eingeschränkte Rolle ein, mit der App und Zeitplan arbeiten (nur Zeilen lesen und
+    # schreiben). Wer in die App einbricht, kommt so nicht an die Hauptrolle.
+    build: .
+    image: steuy:lokal
+    restart: "no"
+    logging: *protokoll
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/steuy/.cache
+    healthcheck:
+      disable: true
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY in der .env setzen}
+      DATABASE_URL: postgresql+psycopg://steuy:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in der .env setzen}@db:5432/steuy
+    volumes:
+      - laufzeit:/laufzeit
+    command: ["scripts/docker-vorbereiten.sh"]
     depends_on:
       db:
         condition: service_healthy
@@ -40,6 +100,8 @@ services:
     build: .
     image: steuy:lokal
     restart: unless-stopped
+    logging: *protokoll
+    <<: *eingeschraenkt
     # Der Healthcheck im Image prüft den Webserver, den gibt es hier nicht.
     # „--wait“ braucht trotzdem einen: gesund, solange der Container läuft.
     healthcheck:
@@ -48,13 +110,15 @@ services:
       start_period: 5s
     environment:
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY in der .env setzen}
-      DATABASE_URL: postgresql+psycopg://steuy:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in der .env setzen}@db:5432/steuy
+      DATABASE_URL_DATEI: /laufzeit/datenbank
       BASIS_URL: ${BASIS_URL:-}
       SCAN_VERZEICHNIS: /daten/scan-eingang
       FREIGABE_VERZEICHNIS: /daten/freigabe
       TEXTERKENNUNG: ${TEXTERKENNUNG:-1}
     volumes:
+      - laufzeit:/laufzeit:ro
       - ablage:/daten/ablage
+      - temp:/tmp
       - scan:/daten/scan-eingang
       - freigabe:/daten/freigabe
     # Scan-Eingang im Hintergrund (alle 30 s), stündlich Shop-Abruf, Mahnlauf und Erinnerungen
@@ -69,12 +133,19 @@ services:
     build: docker/samba
     image: steuy-samba:lokal
     restart: unless-stopped
+    logging: *protokoll
+    security_opt:
+      - no-new-privileges:true
+    # Eigenes Netz: Die Freigabe erreicht die Datenbank nicht
+    networks: [scan]
     healthcheck:
       test: ["CMD", "true"]
       interval: 30s
       start_period: 5s
     ports:
-      - "${SCAN_PORT:-445}:445"
+      # Auf einem Server mit öffentlicher Adresse SCAN_BIND auf die Adresse im eigenen Netz
+      # setzen (z. B. 192.168.1.20), sonst lauscht die Freigabe auch nach außen.
+      - "${SCAN_BIND:-0.0.0.0}:${SCAN_PORT:-445}:445"
     volumes:
       - scan:/scan
       - freigabe:/freigabe
@@ -82,6 +153,9 @@ services:
   db:
     image: postgres:17
     restart: unless-stopped
+    logging: *protokoll
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_USER: steuy
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in der .env setzen}
@@ -94,7 +168,15 @@ services:
       timeout: 5s
       retries: 10
 
+networks:
+  # App, Zeitplan und Datenbank bleiben im Standardnetz. Die Scanner-Freigabe hat ein eigenes
+  # und erreicht so die Datenbank nicht (die App fragt nur ab, ob die Freigabe läuft).
+  scan:
+
 volumes:
+  laufzeit:
+  zwischenspeicher:
+  temp:
   ablage:
   pgdaten:
   scan:

@@ -9,7 +9,7 @@ from app.domain.geld import cent_zu_euro
 from app.domain.rollen import Recht
 from app.services.auswertung_pdf import euer_pdf as erzeuge_euer_pdf
 from app.services.euer import berechne, jahre_mit_daten
-from app.services.export import gesamt_zip, steuerberater_zip, wechsel_zip
+from app.services.export import _zelle, gesamt_zip, steuerberater_zip, wechsel_zip
 from app.web.formulare import WechselExportFormular
 from app.web.rechte import braucht_recht
 
@@ -44,7 +44,9 @@ def euer_csv():
     schreiber.writerow(["Zeile", "Kennzahl", "Bezeichnung", "Betrag EUR"])
     for zeile, betrag, _ in e.einnahmen + e.ausgaben:
         nummer = zeile.nummer if zeile.nummer > 0 else ""
-        schreiber.writerow([nummer, zeile.kennzahl or "", zeile.bezeichnung, _betrag(betrag)])
+        schreiber.writerow(
+            [nummer, zeile.kennzahl or "", _zelle(zeile.bezeichnung), _betrag(betrag)]
+        )
     schreiber.writerow(["", "", "Summe Betriebseinnahmen", _betrag(e.summe_einnahmen)])
     schreiber.writerow(["", "", "Summe Betriebsausgaben", _betrag(e.summe_ausgaben)])
     schreiber.writerow(["", "", "Gewinn/Verlust", _betrag(e.gewinn)])
@@ -53,8 +55,10 @@ def euer_csv():
     for zeile, _, posten in e.einnahmen + e.ausgaben:
         for p in posten:
             nummer = zeile.nummer if zeile.nummer > 0 else ""
+            # Der Postentext kommt auch aus fremden Belegen (Lieferantenname): als Text
+            # markieren, damit ein Tabellenprogramm ihn nicht als Formel ausführt
             schreiber.writerow(
-                [p.datum.strftime("%d.%m.%Y"), nummer, p.text, _betrag(p.betrag_cent)]
+                [p.datum.strftime("%d.%m.%Y"), nummer, _zelle(p.text), _betrag(p.betrag_cent)]
             )
     return Response(
         "﻿" + puffer.getvalue(),

@@ -13,6 +13,7 @@ from app.services.kontakte import (
     typ_von,
     uebersicht,
 )
+from app.services.rechte import darf
 from app.web.formulare import KontaktFormular
 from app.web.rechte import braucht_recht
 
@@ -70,6 +71,8 @@ def _aus_rechnung(rechnung: Rechnung) -> dict:
 @braucht_recht(Recht.STAMMDATEN)
 def neu():
     fuer = _entwurf_ohne_kontakt(request.values.get("fuer"))
+    if fuer is not None and not darf(current_user, Recht.ENTWUERFE):
+        abort(403)  # den Kontakt in einen Entwurf eintragen heißt: den Entwurf ändern
     vorbelegt = _aus_rechnung(fuer) if fuer and request.method == "GET" else None
     formular = KontaktFormular(data=vorbelegt) if vorbelegt else KontaktFormular()
     doppelte = []

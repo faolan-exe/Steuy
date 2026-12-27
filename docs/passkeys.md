@@ -37,31 +37,21 @@ Die Anmeldung mit Passwort (und Code, falls Zwei-Faktor eingeschaltet ist) funkt
 
 **„Passkeys gehen nur über eine verschlüsselte Verbindung“ oder „Anmelden mit Passkey geht unter dieser Adresse nicht“:** Die Seite ist über `http://` oder über eine IP-Adresse geöffnet. Browser schalten Passkeys dann ab, auch wenn der Browser und dein Passwortmanager (z. B. Bitwarden) sie sonst können. Öffne steuy über die `https://`-Adresse mit Domainnamen.
 
-**Die Adresse ist schon `https://`, steuy sagt trotzdem, es fehle HTTPS:** Der Reverse Proxy meldet steuy die verschlüsselte Verbindung nicht. Er muss `X-Forwarded-Proto` weitergeben, und in der `.env` muss `PROXY_ANZAHL` passen. Bei der Installation im LXC steht nginx im Container zwischen deinem Proxy und steuy. Neue Installationen reichen die Angabe deines Proxys weiter. Bei älteren ersetzt du in `/etc/nginx/sites-available/steuy` die Zeile `proxy_set_header X-Forwarded-Proto $scheme;` durch `proxy_set_header X-Forwarded-Proto $steuy_schema;` und setzt vor `server {`:
+**Die Adresse ist schon `https://`, steuy sagt trotzdem, es fehle HTTPS:** Der Reverse Proxy meldet steuy die verschlüsselte Verbindung nicht. Er muss `X-Forwarded-Proto` weitergeben, und in der `.env` muss `PROXY_ANZAHL` passen. Bei der Installation im LXC steht nginx im Container zwischen deinem Proxy und steuy. Bringe ihn als root im Ordner von steuy auf den aktuellen Stand, dann reicht er die Angabe deines Proxys weiter:
 
-```nginx
-geo $steuy_netz_intern {
-    default 0;
-    10.0.0.0/8 1;
-    172.16.0.0/12 1;
-    192.168.0.0/16 1;
-    127.0.0.0/8 1;
-    100.64.0.0/10 1;
-    ::1/128 1;
-    fc00::/7 1;
-}
-map "$steuy_netz_intern:$http_x_forwarded_proto" $steuy_schema {
-    default $scheme;
-    "1:https" https;
-}
+```sh
+sh scripts/webserver-einrichten.sh
 ```
 
-Danach `nginx -t && systemctl reload nginx`. Die Angabe gilt nur von Rechnern aus dem eigenen Netz, von außen lässt sich HTTPS so nicht vortäuschen.
+Die Angabe gilt nur von Rechnern aus dem eigenen Netz, von außen lässt sich HTTPS so nicht vortäuschen. Ob steuy die Verbindung jetzt richtig sieht, zeigt *Einstellungen → Update* unter „So sieht steuy dich gerade“.
+
+**Passkey hinzufügen fragt nach dem Passwort:** Das ist Absicht. Wer nur an einen offenen Rechner kommt, soll sich keinen eigenen Zugang anlegen können.
 
 ## Sicherheit in Kürze
 
 - Die Anmeldung ist an die Adresse von steuy gebunden. Eine gefälschte Seite bekommt vom Gerät keine gültige Antwort (Schutz vor Phishing).
-- Jede Anmeldung nutzt eine einmalige Herausforderung, die nach 5 Minuten verfällt und nur einmal gilt. Eine mitgeschnittene Antwort lässt sich nicht wiederholen.
+- Jede Anmeldung nutzt eine einmalige Herausforderung, die nach 5 Minuten verfällt. Eine mitgeschnittene Antwort passt zu keiner neuen Herausforderung.
+- Setzt ein Admin das Passwort oder die Zwei-Faktor-Anmeldung eines Kontos zurück, entfernt steuy auch dessen Passkeys.
 - Ein Zähler im Passkey erkennt kopierte Schlüssel: Geht er zurück, wird die Anmeldung abgelehnt.
 - Passkeys verlangen immer PIN oder Biometrie (Nutzerprüfung), eine reine Berührung des Geräts reicht nicht.
 - Anmeldungen, neue und entfernte Passkeys stehen im Protokoll.

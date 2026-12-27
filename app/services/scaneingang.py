@@ -270,7 +270,7 @@ def pruefe_ordner(ruhezeit: float = RUHEZEIT_SEKUNDEN, erzwinge: bool = False) -
         return ergebnis  # ein anderer Lauf ist gerade dabei
     try:
         for datei in _kandidaten(ordner):
-            if not _fertig(datei, ruhezeit):
+            if not _fertig(datei, ruhezeit) or _merkmal(datei) in _HAENGT:
                 continue
             _uebernimm(datei, ordner, nutzer_id, ergebnis)
         gewerbe = aktuelles_gewerbe()
@@ -290,7 +290,7 @@ def _uebernimm(datei: Path, ordner: Path, nutzer_id: int, ergebnis: Ergebnis) ->
         inhalt = datei.read_bytes()
         beleg = belege.lade_hoch(name, inhalt, nutzer_id)
     except belege.BelegVorhanden as doppelt:
-        _wegsortieren(datei, ordner, DOPPELT)
+        _versuche_wegsortieren(datei, ordner, DOPPELT)
         ergebnis.doppelt.append(name)
         protokolliere(
             "scan_doppelt",
@@ -300,10 +300,16 @@ def _uebernimm(datei: Path, ordner: Path, nutzer_id: int, ergebnis: Ergebnis) ->
             details={"datei": name},
         )
         db.session.commit()
-    except (belege.BelegUngueltig, OSError) as fehler:
+    except Exception as fehler:  # noqa: BLE001 - siehe unten
+        # Auch unerwartete Fehler: Sonst bliebe die Datei liegen, der Lauf bräche bei ihr jedes
+        # Mal ab, und alle Scans danach kämen nie an.
         db.session.rollback()
         _versuche_wegsortieren(datei, ordner, FEHLER)
-        grund = str(fehler)
+        if isinstance(fehler, (belege.BelegUngueltig, OSError)):
+            grund = str(fehler)
+        else:
+            current_app.logger.exception("Scan %s nicht verarbeitbar", name)
+            grund = f"{name}: Die Datei ließ sich nicht verarbeiten."
         ergebnis.fehler.append((name, grund))
         protokolliere(
             "scan_fehler", nutzer_id=nutzer_id, details={"datei": name, "grund": grund[:200]}
@@ -322,10 +328,27 @@ def _uebernimm(datei: Path, ordner: Path, nutzer_id: int, ergebnis: Ergebnis) ->
         db.session.commit()
 
 
+# Dateien, die sich nicht wegsortieren ließen (z. B. fehlende Schreibrechte im Ordner). Sie
+# werden in diesem Prozess nicht noch einmal angefasst: Sonst stünde alle 30 Sekunden derselbe
+# Fehler im Protokoll, das sich nicht löschen lässt.
+_HAENGT: set[tuple[str, int, int]] = set()
+
+
+def _merkmal(datei: Path) -> tuple[str, int, int] | None:
+    try:
+        stand = datei.stat()
+    except OSError:
+        return None
+    return (str(datei), stand.st_size, stand.st_mtime_ns)
+
+
 def _versuche_wegsortieren(datei: Path, ordner: Path, unterordner: str) -> None:
+    merkmal = _merkmal(datei)
     try:
         _wegsortieren(datei, ordner, unterordner)
     except OSError:
+        if merkmal:
+            _HAENGT.add(merkmal)
         current_app.logger.warning("Scan konnte nicht verschoben werden: %s", datei, exc_info=True)
 
 

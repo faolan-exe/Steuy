@@ -21,6 +21,7 @@ from app.models import Mahnung
 from app.services import ablage
 from app.services import kundenportal as portal
 from app.services.einrichtung import aktuelles_gewerbe
+from app.web.download import kopfzeile
 
 bp = Blueprint("kunde", __name__, url_prefix="/k")
 
@@ -43,17 +44,19 @@ def _seite(vorlage: str, status: int = 200, **werte):
 
 
 def _kopfzeilen(antwort: Response) -> Response:
-    # Der Schlüssel steht in der Adresse: nie als Referrer weitergeben, nie indexieren
-    antwort.headers["Referrer-Policy"] = "no-referrer"
+    # Der Schlüssel steht in der Adresse: nie an fremde Seiten weitergeben, nie indexieren.
+    # „same-origin“ statt „no-referrer“: Über https verlangt der Formularschutz den Referrer
+    # der eigenen Seite, sonst scheitern Postleitzahl und Entscheidung mit einem Fehler.
+    antwort.headers["Referrer-Policy"] = "same-origin"
     antwort.headers["X-Robots-Tag"] = "noindex, nofollow"
     return antwort
 
 
 @bp.errorhandler(404)
 def nicht_gefunden(_fehler):
-    from app.services.drucklayout import logo_daten_uri
-
-    return _seite("kunde/ungueltig.html", 404, gewerbe=aktuelles_gewerbe(), logo=logo_daten_uri())
+    # Ohne Logo: Es steckt als Bilddaten in der Seite (bis 2 MB), und diese Seite bekommt
+    # jeder zu sehen, der irgendeine Adresse unter /k/ aufruft.
+    return _seite("kunde/ungueltig.html", 404, gewerbe=aktuelles_gewerbe(), logo=None)
 
 
 @bp.route("/<schluessel>", methods=["GET", "POST"])
@@ -61,7 +64,9 @@ def beleg(schluessel: str):
     link, frei = _link(schluessel)
     if not frei:
         fehler = None
-        if request.method == "POST":
+        if request.method == "POST" and not (request.form.get("plz") or "").strip():
+            fehler = "Bitte die Postleitzahl eingeben."
+        elif request.method == "POST":
             try:
                 richtig = portal.pruefe_plz(
                     link, request.form.get("plz", ""), request.remote_addr or "unbekannt"
@@ -114,12 +119,11 @@ def beleg(schluessel: str):
 
 
 def _datei(inhalt: bytes, name: str, mime: str, herunterladen: bool) -> Response:
-    art = "attachment" if herunterladen else "inline"
     antwort = Response(
         inhalt,
         mimetype=mime,
         headers={
-            "Content-Disposition": f'{art}; filename="{name}"',
+            "Content-Disposition": kopfzeile(name, herunterladen),
             "Content-Security-Policy": "default-src 'none'",
             "X-Content-Type-Options": "nosniff",
         },

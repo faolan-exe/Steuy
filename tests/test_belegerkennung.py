@@ -161,3 +161,60 @@ def test_betrieblicher_anteil(betrag, prozent, ergebnis):
 def test_anteil_grenzen():
     with pytest.raises(ValueError):
         betrieblicher_anteil(100, 101)
+
+
+# ---------- Präparierte Dateien ----------
+
+
+def test_riesige_zahl_ist_kein_betrag():
+    """Python verweigert int() ab 4300 Ziffern mit ValueError: Das darf nicht durchschlagen."""
+    assert finde_betrag("Summe " + "9" * 5000 + ",00") is None
+    assert aus_text("Gesamtbetrag " + "9" * 5000 + ",00 EUR").betrag_cent is None
+
+
+def test_lange_ziffernfolgen_kosten_keine_minuten():
+    import time
+
+    text = "Summe " + "1" * 300_000 + " EUR\nGesamtbetrag 12,50 EUR"
+    start = time.monotonic()
+    vorschlag = aus_text(text)
+    assert time.monotonic() - start < 2
+    assert vorschlag.betrag_cent in (None, 1250)  # hinter der Längengrenze abgeschnitten
+
+
+def test_betrag_mit_vielen_ziffern_wird_nicht_mittendrin_gelesen():
+    assert finde_betrag("Summe 1234567890123456,50") is None
+    assert finde_betrag("Summe 123456789012,50") == 12345678901250
+
+
+@pytest.mark.parametrize(
+    "ersatz",
+    [
+        (b"<cbc:IssueDate>2026-10-01</cbc:IssueDate>", b"<cbc:IssueDate>x</cbc:IssueDate>"),
+        (
+            b"<cbc:IssueDate>2026-10-01</cbc:IssueDate>",
+            b"<cbc:IssueDate>2026-13-45</cbc:IssueDate>",
+        ),
+    ],
+)
+def test_ubl_mit_unsinnigem_datum_gibt_vorschlag_ohne_datum(ersatz):
+    roh = (DATEIEN / "xrechnung_ubl.xml").read_bytes()
+    assert ersatz[0] in roh
+    v = aus_xml(roh.replace(*ersatz))
+    assert v.datum is None and v.belegnummer == "R-2026-0815"
+
+
+def test_cii_mit_unsinnigem_datum_gibt_vorschlag_ohne_datum():
+    roh = (DATEIEN / "zugferd_cii.xml").read_bytes()
+    assert b"20260915" in roh
+    v = aus_xml(roh.replace(b"20260915", b"20261340"))
+    assert v.datum is None and v.belegnummer == "INV-4711"
+
+
+def test_xml_betrag_mit_tausenden_ziffern():
+    roh = (DATEIEN / "xrechnung_ubl.xml").read_bytes()
+    import re as _re
+
+    neu = _re.sub(rb"(<cbc:PayableAmount[^>]*>)[^<]*<", rb"\g<1>" + b"9" * 5000 + b"<", roh)
+    assert neu != roh
+    assert aus_xml(neu).betrag_cent is None

@@ -367,3 +367,38 @@ def test_protokoll_nennt_vorlage_und_erzeugte_rechnung(vorlage, admin, session, 
         "wiederkehrend_geaendert",
         "wiederkehrend_rechnung_erzeugt",
     } <= aktionen
+
+
+# ---------- Rechte: Versand nur mit dem Recht zum Versenden ----------
+
+
+def _als_mitarbeiter(app, session):
+    neuer_nutzer(session, "mit@example.de", "mitarbeiter")
+    client = app.test_client()
+    client.post("/anmelden", data={"email": "mit@example.de", "passwort": ADMIN_PASSWORT})
+    return client
+
+
+def test_mitarbeiter_kann_versandvorlage_nicht_steuern(angemeldet, vorlage, kunde, session, app):  # noqa: F811
+    """Mit dem Recht für Entwürfe ließ sich eine pausierte Vorlage mit Versand fortsetzen und
+    der Lauf starten: Rechnungen wurden finalisiert und verschickt."""
+    angemeldet.post(
+        f"/wiederkehrend/{vorlage.id}", data=vorlage_formular(kunde, versand="festschreiben")
+    )
+    angemeldet.post(f"/wiederkehrend/{vorlage.id}/pausieren")
+    mitarbeiter = _als_mitarbeiter(app, session)
+    assert mitarbeiter.post(f"/wiederkehrend/{vorlage.id}/fortsetzen").status_code == 403
+    assert mitarbeiter.post(f"/wiederkehrend/{vorlage.id}/loeschen").status_code == 403
+    session.refresh(vorlage)
+    assert not vorlage.aktiv
+    angemeldet.post(f"/wiederkehrend/{vorlage.id}/fortsetzen")
+    assert mitarbeiter.post(f"/wiederkehrend/{vorlage.id}/pausieren").status_code == 403
+    assert mitarbeiter.post("/wiederkehrend/lauf").status_code == 403
+    assert rechnungen_zu(session, vorlage) == []
+
+
+def test_mitarbeiter_darf_entwurfsvorlagen_weiter_steuern(angemeldet, vorlage, session, app):
+    mitarbeiter = _als_mitarbeiter(app, session)
+    assert mitarbeiter.post(f"/wiederkehrend/{vorlage.id}/pausieren").status_code == 302
+    assert mitarbeiter.post(f"/wiederkehrend/{vorlage.id}/fortsetzen").status_code == 302
+    assert mitarbeiter.post("/wiederkehrend/lauf").status_code == 302

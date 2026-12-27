@@ -6,6 +6,18 @@
 <div class="seitenkopf"><h1>Einstellungen</h1></div>
 {{ reiter("einstellungen.update") }}
 
+{% if betrieb %}
+<section class="karte abstand-unten" id="betriebspruefung">
+  <div class="karte-kopf"><h2>Sicherheit: bitte prüfen</h2></div>
+  <div class="karte-inhalt">
+    {% for h in betrieb %}
+    <p><strong>{{ h.titel }}.</strong> {{ h.text }}</p>
+    {% if h.befehl %}<p><code>{{ h.befehl }}</code></p>{% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 {% if lage != "bereit" %}
 {% set nr = status.get("nr") or 0 %}
 {% set gesamt = status.get("gesamt") or schritte | length %}
@@ -188,4 +200,10 @@
   pruefen();
 })();
 </script>
+<section class="karte abstand-oben" id="sicht">
+  <div class="karte-kopf"><h2>So sieht steuy dich gerade</h2></div>
+  <div class="karte-inhalt">
+    <p class="hinweis">Adresse: <strong>{{ sicht.adresse }}</strong> ({{ "eigenes Netz" if sicht.intern else "von außen" }}), Verbindung: <strong>{{ "https" if sicht.https else "http" }}</strong>, eingestellte Reverse Proxys: {{ sicht.proxys }}. Steht hier von unterwegs die Adresse deines Proxys statt deiner eigenen, stimmt der Aufbau nicht (siehe Hilfe, Abschnitt „Webserver“).</p>
+  </div>
+</section>
 {% endblock %}

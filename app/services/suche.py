@@ -49,8 +49,13 @@ def _kontakte(text: str) -> list:
     ]
 
 
+MAX_ZEICHEN = 100
+MAX_WOERTER = 6
+
+
 def suche(text: str, limit: int = LIMIT) -> dict[str, list]:
-    text = (text or "").strip()
+    # Jedes Wort kostet mehrere Vergleiche über alle Belege: Länge und Wortzahl begrenzen
+    text = " ".join((text or "").strip()[:MAX_ZEICHEN].split()[:MAX_WOERTER])
     leer = {"kontakte": [], "rechnungen": [], "buchungen": [], "belege": [], "artikel": []}
     if len(text) < MIN_ZEICHEN:
         return leer

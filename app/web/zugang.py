@@ -8,6 +8,7 @@ from app.extensions import db, login_manager
 from app.models import Nutzer
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.rechte import darf
+from app.web.sitzung import mit_passkey_angemeldet, zu_alt
 
 OFFEN = {"static", "allgemein.gesund"}
 NUR_OHNE_EINRICHTUNG = {"einrichtung.einrichten"}
@@ -22,6 +23,7 @@ OHNE_ANMELDUNG = {
 WAEHREND_2FA_PFLICHT = {
     "profil.zwei_faktor",
     "profil.zwei_faktor_mail",
+    "profil.bestaetigen",
     "auth.abmelden",
     "static",
 }
@@ -29,9 +31,17 @@ WAEHREND_2FA_PFLICHT = {
 
 @login_manager.user_loader
 def lade_nutzer(nutzer_id: str) -> Nutzer | None:
-    # Deaktivierte oder abgelaufene Konten verlieren auch laufende Sitzungen.
-    nutzer = db.session.get(Nutzer, int(nutzer_id))
-    return nutzer if nutzer and nutzer.is_active else None
+    # Deaktivierte oder abgelaufene Konten verlieren auch laufende Sitzungen. Ebenso jede
+    # Sitzung mit altem Stand: nach Passwortwechsel, Abmeldung oder Zurücksetzen durch Admin.
+    kennung, _, stand = str(nutzer_id).partition(".")
+    try:
+        nutzer = db.session.get(Nutzer, int(kennung))
+        stand_zahl = int(stand or 0)
+    except ValueError:
+        return None
+    if not nutzer or not nutzer.is_active or stand_zahl != (nutzer.sitzung_version or 0):
+        return None
+    return nutzer
 
 
 def _leerlauf_abgelaufen() -> bool:
@@ -68,18 +78,18 @@ def registriere_zugang(app: Flask) -> None:
             return None
         if not current_user.is_authenticated:
             return login_manager.unauthorized()
-        if _leerlauf_abgelaufen():
+        if _leerlauf_abgelaufen() or zu_alt():
             from flask_login import logout_user
 
             logout_user()
             session.clear()
-            flash("Du wurdest nach längerer Pause abgemeldet. Bitte melde dich neu an.")
+            flash("Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.")
             return login_manager.unauthorized()
         gewerbe = aktuelles_gewerbe()
         if (
             gewerbe.zwei_faktor_pflicht
             and not current_user.totp_aktiv
-            and not session.get("passkey_anmeldung")  # Passkey mit Nutzerprüfung zählt als 2FA
+            and not mit_passkey_angemeldet()  # Passkey mit Nutzerprüfung zählt als 2FA
             and endpunkt not in WAEHREND_2FA_PFLICHT
         ):
             flash("Bitte richte zuerst die Zwei-Faktor-Anmeldung ein.")

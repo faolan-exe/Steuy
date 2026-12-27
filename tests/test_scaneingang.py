@@ -537,3 +537,28 @@ def test_samba_skript_kompatibel_erlaubt_smb1(tmp_path):
 def test_samba_skript_bleibt_sonst_aus(tmp_path, inhalt):
     ausgabe, _ = trockenlauf(tmp_path, inhalt)
     assert ausgabe == "STOP"
+
+
+def test_unerwarteter_fehler_blockiert_den_eingang_nicht(app, session, scan, monkeypatch):
+    """Eine Datei, an der die Verarbeitung abstürzt, darf die Scans danach nicht aufhalten."""
+    from app.services import belege
+
+    echt = belege.lade_hoch
+
+    def absturz(name, inhalt, nutzer_id):
+        if name.startswith("a-boese"):
+            raise RuntimeError("präparierte Datei")
+        return echt(name, inhalt, nutzer_id)
+
+    monkeypatch.setattr(belege, "lade_hoch", absturz)
+    ablegen(scan, "a-boese.pdf", pdf("eins"))
+    ablegen(scan, "b-gut.pdf", pdf("zwei"))
+    with app.app_context():
+        ergebnis = scaneingang.pruefe_ordner()
+        assert ergebnis.importiert == ["b-gut.pdf"]
+        assert [n for n, _ in ergebnis.fehler] == ["a-boese.pdf"]
+        assert "präparierte" not in ergebnis.fehler[0][1]
+        assert (scan / "fehler" / "a-boese.pdf").exists()
+        # Beim nächsten Lauf liegt nichts mehr herum
+        assert scaneingang.pruefe_ordner().fehler == []
+    assert anzahl(session, Beleg) == 1

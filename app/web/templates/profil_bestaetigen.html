@@ -1,0 +1,23 @@
+{% extends "basis.html" %}
+{% from "formular.html" import feld %}
+{% block titel %}Passwort bestätigen – steuy{% endblock %}
+{% block inhalt_klasse %}mittig{% endblock %}
+{% block inhalt %}
+<section class="karte anmeldekarte">
+  <div class="karte-kopf">
+    <h1>Passwort bestätigen</h1>
+  </div>
+  <div class="karte-inhalt">
+    <p class="hinweis">Bevor du einen Passkey oder die Zwei-Faktor-Anmeldung einrichtest, gib bitte noch einmal dein Passwort ein. So kann niemand an einem offen gelassenen Rechner einen eigenen Zugang zu deinem Konto anlegen.</p>
+    <form method="post" novalidate>
+      {{ formular.csrf_token }}
+      <input type="hidden" name="weiter" value="{{ weiter }}">
+      {{ feld(formular.passwort) }}
+      <div class="formular-fuss">
+        <a class="knopf knopf-text" href="{{ url_for('profil.profil') }}">Abbrechen</a>
+        <button type="submit" class="knopf knopf-primaer">Bestätigen</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

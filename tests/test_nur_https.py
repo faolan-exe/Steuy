@@ -89,16 +89,20 @@ def test_hinter_reverse_proxy(
 
 
 def test_lxc_nginx_reicht_adresse_und_protokoll_weiter():
-    """Ohne diese Kopfzeilen sähe steuy hinter nginx jeden Besucher als 127.0.0.1 (intern)."""
+    """Ohne diese Kopfzeilen sähe steuy hinter nginx jeden Besucher als 127.0.0.1 (intern).
+    Das Verhalten selbst prüft tests/test_webserver.py mit einem echten nginx."""
     from pathlib import Path
 
-    skript = (Path(__file__).parent.parent / "scripts/lxc-installieren.sh").read_text()
-    assert "PROXY_ANZAHL=1" in skript
-    assert "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;" in skript
-    assert "proxy_set_header X-Forwarded-Proto $steuy_schema;" in skript
-    # HTTPS eines Proxys davor gilt nur aus dem eigenen Netz, sonst das eigene Schema von nginx
-    assert "geo $steuy_netz_intern {\n    default 0;" in skript
-    assert '"1:https" https;' in skript
-    assert "default $scheme;" in skript
+    wurzel = Path(__file__).parent.parent
+    assert "PROXY_ANZAHL=1" in (wurzel / "scripts/lxc-installieren.sh").read_text()
+    skript = (wurzel / "scripts/webserver-einrichten.sh").read_text()
+    # Nur die geprüfte Adresse, nie eine vom Besucher mitgeschickte Liste
+    assert "proxy_set_header X-Forwarded-For \\$remote_addr;" in skript
+    assert "$proxy_add_x_forwarded_for" not in skript
+    assert "proxy_set_header X-Forwarded-Proto \\$steuy_schema;" in skript
+    # Angaben eines Proxys davor gelten nur aus dem eigenen Netz
+    assert "geo $realip_remote_addr $steuy_netz_intern {\n    default 0;" in skript
+    assert '"1:https" https;' in skript and "default $scheme;" in skript
+    assert "real_ip_recursive on;" in skript
     for netz in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"):
-        assert f"{netz} 1;" in skript
+        assert f"{netz} 1;" in skript and f"set_real_ip_from {netz};" in skript

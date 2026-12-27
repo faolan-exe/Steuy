@@ -127,6 +127,9 @@ def bearbeiten(vorlage_id: int):
             **_auswahl(),
         )
 
+    # Eine Vorlage, die selbst verschickt, darf auch nicht ändern (abschalten, umstellen), wer
+    # nur Entwürfe anlegen darf
+    _versand_erlaubt(vorlage)
     eingabe = lies_formular(request.form)
     fehler = dict(eingabe.fehler)
     einstellungen = _einstellungen(request.form, fehler)
@@ -159,10 +162,18 @@ def bearbeiten(vorlage_id: int):
     return redirect(url_for("wiederkehrend.bearbeiten", vorlage_id=vorlage.id) + "#positionen")
 
 
+def _versand_erlaubt(vorlage: WiederkehrendeRechnung) -> None:
+    """Eine Vorlage, die selbst finalisiert und verschickt, darf nur steuern, wer Belege auch
+    versenden darf. Sonst ließe sich mit dem Recht für Entwürfe echter Versand auslösen."""
+    if vorlage.versand != "entwurf" and not darf(current_user, Recht.RECHNUNGEN_VERSENDEN):
+        abort(403)
+
+
 @bp.post("/<int:vorlage_id>/pausieren")
 @braucht_recht(Recht.ENTWUERFE)
 def pausieren(vorlage_id: int):
     vorlage = _vorlage(vorlage_id)
+    _versand_erlaubt(vorlage)
     wiederkehrend.setze_aktiv(vorlage, False, current_user.id)
     flash("Pausiert: Es entstehen keine neuen Rechnungen.")
     return redirect(url_for("wiederkehrend.liste"))
@@ -172,6 +183,7 @@ def pausieren(vorlage_id: int):
 @braucht_recht(Recht.ENTWUERFE)
 def fortsetzen(vorlage_id: int):
     vorlage = _vorlage(vorlage_id)
+    _versand_erlaubt(vorlage)
     wiederkehrend.setze_aktiv(vorlage, True, current_user.id)
     flash("Fortgesetzt.")
     return redirect(url_for("wiederkehrend.liste"))
@@ -181,6 +193,7 @@ def fortsetzen(vorlage_id: int):
 @braucht_recht(Recht.ENTWUERFE)
 def jetzt(vorlage_id: int):
     vorlage = _vorlage(vorlage_id)
+    _versand_erlaubt(vorlage)  # rückt den Termin weiter: Der geplante Versand fiele aus
     try:
         rechnung, _ = wiederkehrend.erzeuge_jetzt(vorlage, current_user.id)
     except wiederkehrend.VorlageUngueltig as fehler:
@@ -194,6 +207,7 @@ def jetzt(vorlage_id: int):
 @braucht_recht(Recht.ENTWUERFE)
 def loeschen(vorlage_id: int):
     vorlage = _vorlage(vorlage_id)
+    _versand_erlaubt(vorlage)
     try:
         wiederkehrend.loesche(vorlage, current_user.id)
     except wiederkehrend.VorlageUngueltig as fehler:
@@ -206,6 +220,15 @@ def loeschen(vorlage_id: int):
 @bp.post("/lauf")
 @braucht_recht(Recht.ENTWUERFE)
 def lauf():
+    # Der Lauf finalisiert und verschickt für Vorlagen mit Versand. Gibt es solche, braucht
+    # es das Recht zum Versenden.
+    mit_versand = db.session.execute(
+        select(WiederkehrendeRechnung.id)
+        .where(WiederkehrendeRechnung.aktiv, WiederkehrendeRechnung.versand != "entwurf")
+        .limit(1)
+    ).first()
+    if mit_versand and not darf(current_user, Recht.RECHNUNGEN_VERSENDEN):
+        abort(403)
     ergebnis = wiederkehrend.fuehre_aus(current_user.id)
     flash(ergebnis.text())
     for name, hinweis in ergebnis.probleme:

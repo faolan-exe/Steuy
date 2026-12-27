@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - scripts/lxc-installieren.sh
+      - scripts/webserver-einrichten.sh
       - scripts/docker-*.sh
       - Dockerfile
       - docker-compose.yml
@@ -14,6 +15,9 @@ on:
       - uv.lock
       - .github/workflows/lxc.yml
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   lxc:
@@ -66,12 +70,31 @@ jobs:
           curl -fsS "http://$IP/einrichtung" | grep -q "Willkommen bei steuy"
           echo "IP=$IP" >> "$GITHUB_ENV"
 
-      - name: Große Belege kommen durch nginx (Upload-Limit)
+      - name: Große Uploads kommen durch nginx, aber nur auf Upload-Seiten
         run: |
           head -c 5000000 /dev/zero > gross.csv
-          code="$(curl -s -o /dev/null -w '%{http_code}' -F datei=@gross.csv "http://$IP/import/zuordnen")"
-          echo "Antwort: $code"
-          test "$code" != "413" && test "$code" != "000"
+          # Upload-Seite: nginx lässt durch. Ohne Anmeldung lehnt dann steuy selbst ab, mit
+          # seiner eigenen Fehlerseite, nicht mit der von nginx.
+          code="$(curl -s -o upload.html -w '%{http_code}' -F datei=@gross.csv "http://$IP/import/zuordnen")"
+          echo "Upload-Seite: $code"
+          test "$code" != "000" && ! grep -q '413 Request Entity Too Large' upload.html
+          # Andere Seiten: nginx nimmt so große Anfragen gar nicht erst an
+          code="$(curl -s -o andere.html -w '%{http_code}' -F datei=@gross.csv "http://$IP/anmelden")"
+          echo "Anmeldung: $code"
+          test "$code" = "413" && grep -q '413 Request Entity Too Large' andere.html
+
+      - name: Webserver bremst Anmeldeversuche und kennt die echte Adresse
+        run: |
+          sudo lxc exec steuy -- nginx -T 2> /dev/null | grep -q 'real_ip_recursive on;'
+          codes="$(for i in $(seq 1 25); do curl -s -o /dev/null -w '%{http_code} ' -X POST -d a=b "http://$IP/anmelden"; done)"
+          echo "$codes"
+          echo "$codes" | grep -q 429
+          sudo lxc exec steuy -- test "$(sudo lxc exec steuy -- cat /opt/steuy/update/webserver-stand)" = 1
+
+      - name: Die App läuft mit eingeschränkter Datenbankrolle und ohne Sonderrechte
+        run: |
+          sudo lxc exec steuy -- sh -c "cd /opt/steuy && docker compose exec -T db psql -U steuy -d steuy -Atc \"SELECT count(*) > 0 FROM pg_stat_activity WHERE usename = 'steuy_app'\"" | grep -q t
+          sudo lxc exec steuy -- sh -c "cd /opt/steuy && docker compose exec -T app sh -c '! touch /app/x 2> /dev/null'"
 
       - name: Alle Dienste laufen
         run: |
@@ -109,3 +132,140 @@ jobs:
         run: |
           sudo lxc exec steuy -- sh -c 'cd /opt/steuy && docker compose ps -a; docker compose logs --tail 80' || true
           sudo lxc exec steuy -- sh -c 'systemctl status nginx --no-pager; nginx -t; journalctl -u docker --no-pager | tail -40' || true
+
+  update:
+    # Der Weg, den bestehende Installationen gehen: Version 0.12.2 installieren und einrichten,
+    # dann mit dem Update-Skript DIESER alten Version auf den aktuellen Stand bringen. Danach
+    # muss alles laufen, die Daten müssen da sein, und der Webserver lässt sich umstellen.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: LXD einrichten
+        run: |
+          sudo snap install lxd 2> /dev/null || sudo snap refresh lxd || true
+          sudo lxd waitready
+          sudo lxd init --auto
+          sudo iptables -I DOCKER-USER -i lxdbr0 -j ACCEPT || true
+          sudo iptables -I DOCKER-USER -o lxdbr0 -j ACCEPT || true
+
+      - name: Container anlegen
+        run: |
+          sudo lxc launch images:debian/12 steuy \
+            -c security.nesting=true -c limits.memory=2GiB -c limits.cpu=2
+          for i in $(seq 1 60); do
+            sudo lxc exec steuy -- getent hosts download.docker.com > /dev/null 2>&1 && break
+            sleep 2
+          done
+
+      - name: Version 0.12.2 installieren
+        run: |
+          git archive v0.12.2 | sudo lxc exec steuy -- sh -c 'mkdir -p /opt/steuy && tar xf - -C /opt/steuy'
+          sudo lxc exec steuy -- sh /opt/steuy/scripts/lxc-installieren.sh | tee install.log
+          IP="$(grep -o 'http://[0-9][0-9.]*' install.log | tail -1 | sed 's#http://##')"
+          test -n "$IP"
+          echo "IP=$IP" >> "$GITHUB_ENV"
+          sudo lxc exec steuy -- grep -q 'VERSION = "0.12.2"' /opt/steuy/app/version.py
+
+      - name: Einrichten und anmelden (alte Version)
+        run: |
+          curl -fsS -c keks.txt "http://$IP/einrichtung" -o seite.html
+          zeichen="$(grep -o 'name="csrf_token"[^>]*value="[^"]*"' seite.html | head -1 | sed 's/.*value="//; s/"$//')"
+          test -n "$zeichen"
+          code="$(curl -s -o antwort.html -w '%{http_code}' -b keks.txt -c keks.txt "http://$IP/einrichtung" \
+            --data-urlencode "csrf_token=$zeichen" \
+            --data-urlencode "name=Musterwerkstatt" --data-urlencode "inhaber=Erika Mustermann" \
+            --data-urlencode "strasse=Hauptstraße 1" --data-urlencode "plz=12345" \
+            --data-urlencode "ort=Musterstadt" --data-urlencode "email=kontakt@musterwerkstatt.example" \
+            --data-urlencode "steuernummer=12/345/67890" \
+            --data-urlencode "einzelunternehmen=y" --data-urlencode "umsatz_passt=y" \
+            --data-urlencode "admin_name=Erika Mustermann" \
+            --data-urlencode "admin_email=erika@musterwerkstatt.example" \
+            --data-urlencode "passwort=ein-sicheres-passwort" \
+            --data-urlencode "passwort_wiederholen=ein-sicheres-passwort")"
+          echo "Einrichtung: $code"
+          test "$code" = 302 || { sed 's/<[^>]*>//g' antwort.html | grep -v '^ *$' | head -40; exit 1; }
+          # Die Sitzung aus der alten Version bleibt für später liegen (keks.txt)
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b keks.txt "http://$IP/einstellungen/firma")" = 200
+
+      - name: Update mit dem Skript der alten Version
+        run: |
+          NEU="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' app/version.py)"
+          echo "Update von 0.12.2 auf $NEU"
+          test "$NEU" != "0.12.2"
+          git archive --prefix="steuy-$NEU/" HEAD | gzip > neu.tar.gz
+          sudo lxc file push neu.tar.gz steuy/root/neu.tar.gz
+          # Den Dienst anhalten, der sonst sofort selbst loslegt (und von GitHub laden würde).
+          # Hier läuft dasselbe Skript von Hand, mit dem Archiv dieses Standes.
+          sudo lxc exec steuy -- systemctl stop steuy-update.path steuy-update.service
+          sudo lxc exec steuy -- sh -c "printf '{\"version\": \"v$NEU\", \"zeit\": 1}' > /opt/steuy/update/anfrage"
+          sudo lxc exec steuy -- env ZIEL=/opt/steuy UPDATE_QUELLE=/root/neu.tar.gz sh /opt/steuy/scripts/update-ausfuehren.sh || true
+          sudo lxc exec steuy -- cat /opt/steuy/update/status.json
+          sudo lxc exec steuy -- grep -q '"zustand":"fertig"' /opt/steuy/update/status.json
+          sudo lxc exec steuy -- grep -q "VERSION = \"$NEU\"" /opt/steuy/app/version.py
+          echo "NEU=$NEU" >> "$GITHUB_ENV"
+
+      - name: Nach dem Update läuft alles, die Daten sind da
+        run: |
+          curl -fsS "http://$IP/gesund"
+          sudo lxc exec steuy -- sh -c 'cd /opt/steuy && docker compose ps --format "{{.Service}} {{.State}}"' | sort > dienste.txt
+          cat dienste.txt
+          grep -q "^app running" dienste.txt && grep -q "^db running" dienste.txt && grep -q "^zeitplan running" dienste.txt
+          # Die Anmeldung aus der alten Version gilt weiter (Sitzungen ohne Stand)
+          test "$(curl -s -o firma.html -w '%{http_code}' -b keks.txt "http://$IP/einstellungen/firma")" = 200
+          grep -q "Musterwerkstatt" firma.html
+          # Die App arbeitet mit der eingeschränkten Rolle und kennt das Hauptpasswort nicht
+          sudo lxc exec steuy -- sh -c "cd /opt/steuy && docker compose exec -T db psql -U steuy -d steuy -Atc \"SELECT count(*) > 0 FROM pg_stat_activity WHERE usename = 'steuy_app'\"" | grep -q t
+          sudo lxc exec steuy -- sh -c "cd /opt/steuy && docker compose exec -T app sh -c 'test -z \"\${DATABASE_URL:-}\"'"
+          # Die Seite Update erinnert an den Webserver
+          curl -s -b keks.txt "http://$IP/einstellungen/update" | grep -q "sh scripts/webserver-einrichten.sh"
+
+      - name: Neu anmelden nach dem Update
+        run: |
+          curl -fsS -c neu.txt "http://$IP/anmelden" -o anmelden.html
+          zeichen="$(grep -o 'name="csrf_token"[^>]*value="[^"]*"' anmelden.html | head -1 | sed 's/.*value="//; s/"$//')"
+          code="$(curl -s -o /dev/null -w '%{http_code}' -b neu.txt -c neu.txt "http://$IP/anmelden" \
+            --data-urlencode "csrf_token=$zeichen" \
+            --data-urlencode "email=erika@musterwerkstatt.example" \
+            --data-urlencode "passwort=ein-sicheres-passwort")"
+          echo "Anmeldung: $code"
+          test "$code" = 302
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b neu.txt "http://$IP/rechnungen")" = 200
+
+      - name: Webserver umstellen, wie es der Hinweis verlangt
+        run: |
+          sudo lxc exec steuy -- sh -c 'cd /opt/steuy && sh scripts/webserver-einrichten.sh'
+          sudo lxc exec steuy -- grep -q 'include snippets/steuy-app.conf;' /etc/nginx/sites-available/steuy
+          sudo lxc exec steuy -- nginx -t
+          curl -fsS "http://$IP/gesund"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b neu.txt "http://$IP/rechnungen")" = 200
+          sudo lxc exec steuy -- test "$(sudo lxc exec steuy -- cat /opt/steuy/update/webserver-stand)" = 1
+          ! curl -s -b neu.txt "http://$IP/einstellungen/update" | grep -q "sh scripts/webserver-einrichten.sh"
+          codes="$(for i in $(seq 1 25); do curl -s -o /dev/null -w '%{http_code} ' -X POST -d a=b "http://$IP/anmelden"; done)"
+          echo "$codes" | grep -q 429
+
+      - name: Nächstes Update mit dem neuen Skript
+        run: |
+          mkdir naechste && git archive HEAD | tar x -C naechste
+          sed -i 's/^VERSION = .*/VERSION = "99.0.0"/' naechste/app/version.py
+          tar czf naechste.tar.gz --transform 's#^naechste#steuy-99.0.0#' naechste
+          sudo lxc file push naechste.tar.gz steuy/root/naechste.tar.gz
+          sudo lxc exec steuy -- sh -c "printf '{\"version\": \"v99.0.0\", \"zeit\": 1}' > /opt/steuy/update/anfrage"
+          sudo lxc exec steuy -- env ZIEL=/opt/steuy UPDATE_QUELLE=/root/naechste.tar.gz sh /opt/steuy/scripts/update-ausfuehren.sh || true
+          sudo lxc exec steuy -- cat /opt/steuy/update/status.json
+          sudo lxc exec steuy -- grep -q '"zustand":"fertig"' /opt/steuy/update/status.json
+          curl -fsS "http://$IP/gesund"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b neu.txt "http://$IP/rechnungen")" = 200
+          # Ein älteres Update nimmt das neue Skript nicht an
+          sudo lxc exec steuy -- sh -c "printf '{\"version\": \"v0.12.2\"}' > /opt/steuy/update/anfrage"
+          sudo lxc exec steuy -- env ZIEL=/opt/steuy sh /opt/steuy/scripts/update-ausfuehren.sh || true
+          sudo lxc exec steuy -- grep -q 'nicht neuer' /opt/steuy/update/status.json
+
+      - name: Logs bei Fehler
+        if: failure()
+        run: |
+          sudo lxc exec steuy -- sh -c 'cd /opt/steuy && docker compose ps -a && docker compose logs --tail 80' || true
+          sudo lxc exec steuy -- sh -c 'nginx -t; tail -20 /var/log/nginx/error.log' || true

@@ -3,6 +3,7 @@
 # Auf dem Server im Projektordner ausführen: scripts/docker-sicherung.sh /pfad/zum/sicherungsordner
 # Gleiches Format wie scripts/sicherung.sh, zurückspielen mit scripts/docker-wiederherstellen.sh.
 set -eu
+umask 077 # Sicherungen enthalten alle Daten: nur für den Besitzer lesbar
 
 ZIEL="${1:?Bitte Zielordner angeben}"
 ORDNER="$ZIEL/steuy-$(date +%Y-%m-%d_%H%M%S)"

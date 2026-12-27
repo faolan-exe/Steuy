@@ -273,7 +273,8 @@ def test_falsche_schluessel(app, verbunden, monkeypatch):
     def abgelehnt(*_args, **_kwargs):
         raise urllib.error.HTTPError("https://shop", 401, "Unauthorized", {}, io.BytesIO())
 
-    monkeypatch.setattr("urllib.request.urlopen", abgelehnt)
+    monkeypatch.setattr(shop._OHNE_UMLEITUNG, "open", abgelehnt)
+    monkeypatch.setattr(shop, "pruefe_ziel", lambda host: None)
     with app.app_context(), pytest.raises(shop.ShopFehler, match="Consumer Key"):
         shop.teste_verbindung()
 

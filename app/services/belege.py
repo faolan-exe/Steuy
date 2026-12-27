@@ -4,11 +4,12 @@ import io
 from dataclasses import asdict
 from datetime import date
 
+from flask import current_app
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from sqlalchemy import func, select
 
-from app.domain.belegerkennung import Vorschlag, aus_text
+from app.domain.belegerkennung import MAX_TEXT, Vorschlag, aus_text
 from app.domain.datei import TYPEN, erkenne_typ
 from app.domain.erechnung import XML_ANHAENGE, ERechnungFehler, aus_xml
 from app.extensions import db
@@ -32,11 +33,13 @@ class BelegVorhanden(ValueError):
 def _pdf_auslesen(inhalt: bytes) -> tuple[str | None, Vorschlag | None]:
     try:
         reader = PdfReader(io.BytesIO(inhalt))
-        for name, daten in reader.attachments.items():
+        # Nur die bekannten Namen öffnen: Jeder Anhang wird beim Zugriff ganz entpackt
+        anhaenge = reader.attachments
+        for name in list(anhaenge.keys()):
             if name.lower() in XML_ANHAENGE:
                 try:
-                    return None, aus_xml(daten[0])
-                except ERechnungFehler:
+                    return None, aus_xml(anhaenge[name][0])
+                except (ERechnungFehler, IndexError):
                     pass
         text = "\n".join(seite.extract_text() or "" for seite in reader.pages[:5]).strip()
     except (PdfReadError, ValueError, KeyError):
@@ -72,13 +75,22 @@ def _als_json(vorschlag: Vorschlag | None) -> dict | None:
     return daten
 
 
+def _ohne_null(wert):
+    """Null-Zeichen kommen in PDF-Text vor (manche Schriften). Die Datenbank lehnt sie ab."""
+    if isinstance(wert, str):
+        return wert.replace("\x00", "")
+    if isinstance(wert, dict):
+        return {k: _ohne_null(v) for k, v in wert.items()}
+    return wert
+
+
 def _lesbar(mime: str, inhalt: bytes) -> bool:
     """Kaputte Dateien gar nicht erst ablegen: Sie ließen sich später nur verwerfen."""
     if mime == "application/pdf":
         try:
             reader = PdfReader(io.BytesIO(inhalt))
             return reader.is_encrypted or len(reader.pages) > 0
-        except (PdfReadError, ValueError, OSError, KeyError, TypeError):
+        except Exception:  # noqa: BLE001 - jede Art von kaputter oder präparierter Datei
             return False
     if mime in ("image/jpeg", "image/png"):
         try:
@@ -111,14 +123,20 @@ def lade_hoch(dateiname: str, inhalt: bytes, nutzer_id: int) -> Beleg:
     if vorhanden:
         raise BelegVorhanden(vorhanden)
 
-    text, vorschlag = lies_aus(mime, inhalt)
+    try:
+        text, vorschlag = lies_aus(mime, inhalt)
+    except Exception:  # noqa: BLE001 - fremde Datei, jede Art von Fehler
+        # Auslesen ist nur ein Vorschlag. Eine kaputte oder präparierte Datei darf den Upload
+        # nicht abbrechen: Der Beleg kommt ohne Vorschlag in „Zu prüfen“.
+        current_app.logger.warning("Beleg %s nicht auslesbar", sha256[:12], exc_info=True)
+        text, vorschlag = None, None
     beleg = Beleg(
         sha256=sha256,
         dateiname=(dateiname or "beleg")[:255],
         mime=mime,
         groesse=len(inhalt),
-        text=text,
-        vorschlag=_als_json(vorschlag),
+        text=_ohne_null(text)[:MAX_TEXT] if text else None,
+        vorschlag=_ohne_null(_als_json(vorschlag)),
         hochgeladen_von=nutzer_id,
     )
     db.session.add(beleg)

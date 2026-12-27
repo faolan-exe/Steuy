@@ -37,7 +37,7 @@ from app.services.protokoll import protokolliere
 HERAUSFORDERUNG_GUELTIG = 300  # Sekunden
 MAX_PASSKEYS = 10
 SCHLUESSEL_REG = "passkey_registrierung"
-SCHLUESSEL_ANM = "passkey_anmeldung"
+SCHLUESSEL_ANM = "passkey_herausforderung"
 
 
 class PasskeyFehler(ValueError):
@@ -253,4 +253,34 @@ def loesche(nutzer: Nutzer, passkey_id: int) -> None:
         details={"name": passkey.name},
     )
     db.session.delete(passkey)
+    db.session.commit()
+
+
+def loesche_alle(nutzer: Nutzer, handelnd_id: int | None) -> int:
+    """Alle Passkeys eines Kontos entfernen (Zurücksetzen durch einen Admin). Ohne Commit."""
+    alle = liste(nutzer)
+    for eintrag in alle:
+        protokolliere(
+            "passkey_entfernt",
+            nutzer_id=handelnd_id,
+            objekt_typ="passkey",
+            objekt_id=eintrag.id,
+            details={"name": eintrag.name, "konto": nutzer.id, "durch_admin": True},
+        )
+        db.session.delete(eintrag)
+    return len(alle)
+
+
+def loesche_durch_admin(nutzer: Nutzer, passkey_id: int, admin_id: int) -> None:
+    eintrag = db.session.get(Passkey, passkey_id)
+    if eintrag is None or eintrag.nutzer_id != nutzer.id:
+        raise PasskeyFehler("Diesen Passkey gibt es nicht.")
+    protokolliere(
+        "passkey_entfernt",
+        nutzer_id=admin_id,
+        objekt_typ="passkey",
+        objekt_id=eintrag.id,
+        details={"name": eintrag.name, "konto": nutzer.id, "durch_admin": True},
+    )
+    db.session.delete(eintrag)
     db.session.commit()

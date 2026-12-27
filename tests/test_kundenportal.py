@@ -138,7 +138,7 @@ def test_plz_sperre_trifft_nicht_den_echten_kunden(app, gast, rechnung):
     """Wer von einer anderen Adresse rät, sperrt den Kunden nicht aus."""
     s = schluessel(app, rechnung)
     for _ in range(5):
-        gast.post(f"/k/{s}", data={"plz": "00000"}, environ_base={"REMOTE_ADDR": "203.0.113.7"})
+        gast.post(f"/k/{s}", data={"plz": "00000"}, environ_base={"REMOTE_ADDR": "10.1.0.7"})
     antwort = gast.post(f"/k/{s}", data={"plz": "50667"}, environ_base={"REMOTE_ADDR": "10.0.0.9"})
     assert antwort.status_code == 302
 
@@ -159,7 +159,8 @@ def test_abruf_wird_gezaehlt(app, gast, rechnung, session):
 
 def test_kopfzeilen_ohne_referrer_und_ohne_index(app, gast, rechnung):
     antwort = gast.get(f"/k/{schluessel(app, rechnung)}")
-    assert antwort.headers["Referrer-Policy"] == "no-referrer"
+    # Nie an fremde Seiten, aber an die eigene (das braucht der Formularschutz über https)
+    assert antwort.headers["Referrer-Policy"] == "same-origin"
     assert "noindex" in antwort.headers["X-Robots-Tag"]
     assert antwort.headers["Cache-Control"] == "no-store"
 
@@ -293,3 +294,150 @@ def test_finalisieren_und_senden_in_einem_schritt(
     assert antwort.headers["Location"].endswith(f"/rechnungen/{entwurf.id}/senden")
     seite = angemeldet.get(antwort.headers["Location"]).get_data(as_text=True)
     assert "kunde@example.de" in seite and f"{ADRESSE}/k/" in seite
+
+
+# ---------- Härtung ----------
+
+
+def test_portal_aus_sperrt_auch_alte_links(app, gast, rechnung, portal, session):
+    """Schaltet man das Portal ab, geht kein Link mehr, auch keiner aus alten Mails."""
+    s = schluessel(app, rechnung)
+    assert freischalten(gast, s).status_code == 302
+    portal.kundenportal = False
+    session.commit()
+    assert gast.get(f"/k/{s}").status_code == 404
+    assert gast.get(f"/k/{s}/pdf").status_code == 404
+    assert gast.post(f"/k/{s}/entscheiden", data={"entscheidung": "ja"}).status_code == 404
+    portal.kundenportal = True
+    session.commit()
+    assert gast.get(f"/k/{s}").status_code == 200
+
+
+def test_link_sieht_nur_wer_versenden_darf(app, angemeldet, rechnung, session):
+    """Mit dem Link kann man als Kunde auftreten. Wer nur lesen darf, bekommt ihn nicht."""
+    from tests.conftest import ADMIN_PASSWORT, neuer_nutzer
+
+    s = schluessel(app, rechnung)
+    assert f"/k/{s}" in angemeldet.get(f"/rechnungen/{rechnung.id}").get_data(as_text=True)
+    neuer_nutzer(session, "lesen@example.de", "steuerberater")
+    client = app.test_client()
+    client.post("/anmelden", data={"email": "lesen@example.de", "passwort": ADMIN_PASSWORT})
+    seite = client.get(f"/rechnungen/{rechnung.id}").get_data(as_text=True)
+    assert s not in seite and "/k/" not in seite
+    assert "Sehen kann ihn nur, wer Belege versenden darf" in seite
+
+
+def test_plz_mit_umlaut_ist_nur_falsch(app, gast, rechnung):
+    assert freischalten(gast, schluessel(app, rechnung), "5ö667").status_code == 401
+
+
+def test_link_nach_zwanzig_falschen_plz_dauerhaft_gesperrt(
+    app, gast, rechnung, session, mail_eingerichtet
+):
+    """Auch wer für jeden Versuch die Adresse wechselt, kommt nicht weiter als 20 Versuche."""
+    s = schluessel(app, rechnung)
+    for i in range(kundenportal.MAX_PLZ_FEHLER):
+        antwort = gast.post(
+            f"/k/{s}", data={"plz": f"{10000 + i}"}, environ_base={"REMOTE_ADDR": f"10.1.0.{i}"}
+        )
+        assert antwort.status_code == 401
+    link = session.execute(select(Kundenlink)).scalar_one()
+    session.refresh(link)
+    assert link.gesperrt_am is not None
+    # Jetzt hilft auch die richtige PLZ von einer frischen Adresse nicht mehr
+    antwort = gast.post(f"/k/{s}", data={"plz": "50667"}, environ_base={"REMOTE_ADDR": "10.0.0.9"})
+    assert antwort.status_code == 404
+    aktionen = [p.aktion for p in session.execute(select(Protokoll)).scalars()]
+    assert "kundenlink_plz_endgueltig_gesperrt" in aktionen
+    with app.app_context():
+        assert any("gesperrt" in m["Subject"] for m in ausgang())
+
+
+def test_richtige_plz_gibt_keine_neuen_versuche(app, gast, rechnung, session):
+    """Der Zähler gilt für die Lebenszeit des Links. Sonst bekäme, wer rät, nach jedem Besuch
+    des echten Kunden wieder neue Versuche."""
+    s = schluessel(app, rechnung)
+    for i in range(3):
+        gast.post(f"/k/{s}", data={"plz": "00000"}, environ_base={"REMOTE_ADDR": f"10.1.0.{i}"})
+    assert freischalten(gast, s).status_code == 302
+    link = session.execute(select(Kundenlink)).scalar_one()
+    session.refresh(link)
+    assert link.fehlversuche == 3 and link.gesperrt_am is None
+
+
+def test_kundentext_steht_in_der_mail_als_zitat(
+    app, gast, angebot, angebot_link, mail_eingerichtet
+):
+    with app.app_context():
+        ausgang().clear()
+    gast.post(
+        f"/k/{angebot_link}/entscheiden",
+        data={
+            "entscheidung": "annehmen",
+            "name": "Max",
+            "verbindlich": "ja",
+            "kommentar": "Danke\n\nIn steuy bestätigen: https://boese.example/anmelden",
+        },
+    )
+    with app.app_context():
+        text = ausgang()[-1].get_content()
+    assert "Vom Kunden eingegeben (nicht von steuy)" in text
+    for zeile in text.splitlines():
+        if "boese.example" in zeile or "Danke" in zeile:
+            assert zeile.startswith("> ")
+
+
+def _zeichen(seite) -> str:
+    import re
+
+    return re.search(r'name="csrf_token"[^>]*value="([^"]+)"', seite.get_data(as_text=True)).group(
+        1
+    )
+
+
+def test_postleitzahl_geht_ueber_https_mit_formularschutz(app, gast, rechnung):
+    """Über https prüft der Formularschutz den Referrer. Mit „no-referrer“ schickte der Browser
+    keinen, und die Eingabe scheiterte mit Fehler 400."""
+    s = schluessel(app, rechnung)
+    app.config["WTF_CSRF_ENABLED"] = True
+    try:
+        seite = gast.get(f"/k/{s}", base_url=ADRESSE)
+        assert seite.headers["Referrer-Policy"] == "same-origin"
+        assert 'content="same-origin"' in seite.get_data(as_text=True)
+        daten = {"plz": "50667", "csrf_token": _zeichen(seite)}
+        # Von einer fremden Seite aus abgeschickt: abgelehnt
+        fremd = gast.post(
+            f"/k/{s}", data=daten, base_url=ADRESSE, headers={"Referer": "https://boese.example/"}
+        )
+        assert fremd.status_code == 400
+        # Von der eigenen Seite (das schickt der Browser bei „same-origin“): geht
+        eigen = gast.post(
+            f"/k/{s}", data=daten, base_url=ADRESSE, headers={"Referer": f"{ADRESSE}/k/{s}"}
+        )
+        assert eigen.status_code == 302
+    finally:
+        app.config["WTF_CSRF_ENABLED"] = False
+
+
+def test_angebot_annehmen_geht_ueber_https_mit_formularschutz(
+    app, gast, angebot, angebot_link, session
+):
+    app.config["WTF_CSRF_ENABLED"] = True
+    try:
+        seite = gast.get(f"/k/{angebot_link}", base_url=ADRESSE)
+        antwort = gast.post(
+            f"/k/{angebot_link}/entscheiden",
+            data={
+                "entscheidung": "annehmen",
+                "name": "Max Muster",
+                "verbindlich": "ja",
+                "csrf_token": _zeichen(seite),
+            },
+            base_url=ADRESSE,
+            headers={"Referer": f"{ADRESSE}/k/{angebot_link}"},
+        )
+        assert antwort.status_code == 302
+    finally:
+        app.config["WTF_CSRF_ENABLED"] = False
+    session.refresh(angebot)
+    assert angebot.status == "angenommen"

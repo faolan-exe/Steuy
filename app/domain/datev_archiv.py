@@ -7,6 +7,7 @@ und das zugehörige PDF. Gelesen wird nur, nichts wird entpackt oder ausgeführt
 import io
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from datetime import date
 from xml.etree.ElementTree import Element
@@ -19,6 +20,9 @@ from app.domain.geld import GeldFormatFehler, euro_zu_cent
 MAX_EINTRAEGE = 2000
 MAX_ENTPACKT = 400 * 1024 * 1024
 MAX_PDF = 20 * 1024 * 1024
+MAX_XML = 2 * 1024 * 1024
+MAX_VERZEICHNIS = 5 * 1024 * 1024  # document.xml: bei 2000 Belegen unter 1 MB
+MAX_DATEIEN = 3 * MAX_EINTRAEGE + 100  # je Beleg XML und PDF, dazu document.xml und Listen
 ARTEN = {"accountsReceivableLedger": "einnahme", "accountsPayableLedger": "ausgabe"}
 
 # Lexware-Kontonummer (SKR) → Kategorie in steuy. Was hier fehlt, wird als Entwurf angelegt und
@@ -180,22 +184,58 @@ def _verzeichnis(inhalt: bytes) -> list[tuple[str, str, str, str | None]]:
     return ergebnis
 
 
+# Was zipfile beim Lesen einer einzelnen Datei werfen kann (verschlüsselt, unbekanntes
+# Verfahren, kaputte Daten, falsche Prüfsumme)
+_LESEFEHLER = (RuntimeError, NotImplementedError, zlib.error, zipfile.BadZipFile, OSError)
+
+
+def zu_viele_dateien(inhalt: bytes, grenze: int | None = None) -> bool:
+    """Liest die Zahl der Einträge aus dem Ende der ZIP-Datei, bevor Python das Verzeichnis
+    aufbaut. Ein ZIP mit Millionen leerer Einträge kostete sonst hunderte MB und viele Sekunden,
+    ehe irgendeine Grenze greift."""
+    grenze = MAX_DATEIEN if grenze is None else grenze
+    ende = inhalt.rfind(b"PK\x05\x06", max(0, len(inhalt) - 66000))
+    if ende < 0 or ende + 12 > len(inhalt):
+        return False  # kein lesbares Ende: Das meldet zipfile gleich selbst
+    anzahl = int.from_bytes(inhalt[ende + 10 : ende + 12], "little")
+    # 0xFFFF heißt „steht im ZIP64-Teil“: so große Archive gibt es bei Lexware nicht
+    return anzahl == 0xFFFF or anzahl > grenze
+
+
 def lies_archiv(inhalt: bytes) -> tuple[list[Eintrag], list[str]]:
     """Gibt (Einträge, Probleme) zurück. Defekte Belege werden gemeldet, nicht abgebrochen."""
+    if zu_viele_dateien(inhalt):
+        raise ArchivUngueltig("Das Archiv enthält zu viele Dateien.")
     try:
         archiv = zipfile.ZipFile(io.BytesIO(inhalt))
     except zipfile.BadZipFile as fehler:
         raise ArchivUngueltig("Das ist keine ZIP-Datei.") from fehler
     with archiv:
+        if len(archiv.infolist()) > MAX_DATEIEN:
+            raise ArchivUngueltig("Das Archiv enthält zu viele Dateien.")
         infos = {i.filename: i for i in archiv.infolist() if not i.is_dir()}
         if sum(i.file_size for i in infos.values()) > MAX_ENTPACKT:
             raise ArchivUngueltig("Das Archiv ist entpackt zu groß.")
+        # Jede Datei nur einmal entpacken: Verweisen viele Belege auf dasselbe PDF, teilen sie
+        # sich die Bytes. Sonst würde aus einem 20-MB-PDF mit 2000 Verweisen 40 GB Speicher.
+        gelesen: dict[str, bytes] = {}
+
+        def lies(name: str) -> bytes:
+            if name not in gelesen:
+                gelesen[name] = archiv.read(name)
+            return gelesen[name]
+
         if "document.xml" not in infos:
             raise ArchivUngueltig(
                 "document.xml fehlt. Bitte das ZIP „DATEV-Export Belegbilder mit Belegdaten“ "
                 "aus Lexware hochladen."
             )
-        verzeichnis = _verzeichnis(archiv.read("document.xml"))
+        if infos["document.xml"].file_size > MAX_VERZEICHNIS:
+            raise ArchivUngueltig("Das Verzeichnis im Archiv (document.xml) ist zu groß.")
+        try:
+            verzeichnis = _verzeichnis(archiv.read("document.xml"))
+        except _LESEFEHLER as fehler:
+            raise ArchivUngueltig("Das Archiv ist beschädigt oder verschlüsselt.") from fehler
         if len(verzeichnis) > MAX_EINTRAEGE:
             raise ArchivUngueltig(f"Mehr als {MAX_EINTRAEGE} Belege in einer Datei.")
         eintraege, probleme = [], []
@@ -203,12 +243,16 @@ def lies_archiv(inhalt: bytes) -> tuple[list[Eintrag], list[str]]:
             try:
                 if xml_datei not in infos:
                     raise ArchivUngueltig("Buchungsdaten fehlen im Archiv.")
-                eintrag = _eintrag_aus_xml(archiv.read(xml_datei), guid, art)
+                if infos[xml_datei].file_size > MAX_XML:
+                    raise ArchivUngueltig("Buchungsdaten sind zu groß.")
+                eintrag = _eintrag_aus_xml(lies(xml_datei), guid, art)
                 if pdf_datei and pdf_datei in infos and infos[pdf_datei].file_size <= MAX_PDF:
-                    eintrag.pdf_name, eintrag.pdf = pdf_datei, archiv.read(pdf_datei)
+                    eintrag.pdf_name, eintrag.pdf = pdf_datei, lies(pdf_datei)
                 eintraege.append(eintrag)
             except ArchivUngueltig as fehler:
                 probleme.append(f"{xml_datei}: {fehler}")
+            except _LESEFEHLER:
+                probleme.append(f"{xml_datei}: Die Datei ist beschädigt oder verschlüsselt.")
         return eintraege, probleme
 
 

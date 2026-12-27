@@ -63,6 +63,12 @@ class Nutzer(UserMixin, db.Model):
     mail_code_hash: Mapped[str | None] = mapped_column(String(255))
     mail_code_bis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     mail_code_gesendet_am: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Zählt hoch, wenn alle laufenden Anmeldungen enden sollen (Passwort geändert, Abmeldung,
+    # Zurücksetzen durch einen Admin). Steht in der Sitzung, ältere Sitzungen gelten nicht mehr.
+    sitzung_version: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
+    # Zählt hoch, wenn sich an den Zugangsdaten etwas ändert (Passwort, Zwei-Faktor). Damit
+    # verfallen die Kennzeichnungen „bekanntes Gerät“ (app/web/geraet.py).
+    geraete_version: Mapped[int] = mapped_column(Integer, server_default="0", default=0)
     erstellt_am: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -70,6 +76,18 @@ class Nutzer(UserMixin, db.Model):
     passkeys = relationship(
         "Passkey", back_populates="nutzer", order_by="Passkey.id", cascade="all, delete-orphan"
     )
+
+    def get_id(self) -> str:
+        """Für die Sitzung: Konto und Sitzungsstand. Ändert sich der Stand, endet die Sitzung."""
+        return f"{self.id}.{self.sitzung_version or 0}"
+
+    def beende_sitzungen(self) -> None:
+        """Meldet dieses Konto überall ab (alle Geräte, auch kopierte Sitzungen)."""
+        self.sitzung_version = (self.sitzung_version or 0) + 1
+
+    def vergiss_geraete(self) -> None:
+        """Kein Gerät gilt mehr als bekannt (nach Passwortwechsel oder Zurücksetzen)."""
+        self.geraete_version = (self.geraete_version or 0) + 1
 
     @property
     def abgelaufen(self) -> bool:

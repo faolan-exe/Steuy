@@ -19,6 +19,7 @@ from flask import (
 from flask_login import current_user
 
 from app.domain.csvimport import FELDER, PFLICHT, CsvUngueltig, lies, vorschlag
+from app.domain.datev_archiv import zu_viele_dateien
 from app.domain.lexware_belege import BelegExport, ist_beleg_export
 from app.domain.lexware_journal import ist_journal
 from app.domain.rollen import Recht
@@ -34,6 +35,7 @@ from app.services.archivimport import (
 from app.services.csvimport import importiere_artikel, importiere_kontakte
 from app.services.kontakte import TYPEN
 from app.services.rechnungseinstellungen import rechnungskreis
+from app.services.rechte import darf
 from app.web.rechte import braucht_recht
 
 bp = Blueprint("importieren", __name__, url_prefix="/import")
@@ -121,46 +123,94 @@ def ausfuehren():
 
 TOKEN = re.compile(r"^[0-9a-f]{32}$")
 ZWISCHENSPEICHER_TAGE = 1
+ZWISCHENSPEICHER_MAX = 5  # offene Vorschauen gleichzeitig, je Person
+MAX_DATEIEN_JE_ZIP = 20000  # ein Beleg-Export eines Jahres hat wenige tausend
 
 
 def _zwischenspeicher() -> Path:
     return Path(current_app.config["ABLAGE_VERZEICHNIS"]).parent / "archiv-upload"
 
 
-def _alte_aufraeumen(ordner: Path) -> None:
+def _besitzer(unter: Path) -> str:
+    try:
+        return (unter / ".nutzer").read_text(encoding="ascii").strip()
+    except OSError:
+        return ""
+
+
+def _alter(unter: Path) -> float:
+    try:
+        return unter.stat().st_mtime
+    except OSError:  # gerade von einer anderen Anfrage gelöscht
+        return 0.0
+
+
+def _alte_aufraeumen(ordner: Path, nutzer_id: int) -> None:
     if not ordner.exists():
         return
     grenze = time.time() - ZWISCHENSPEICHER_TAGE * 86400
+    eigene = []
     for unter in ordner.iterdir():
-        if unter.is_dir() and unter.stat().st_mtime < grenze:
+        if not unter.is_dir():
+            continue
+        if _alter(unter) < grenze:
             shutil.rmtree(unter, ignore_errors=True)
+        elif _besitzer(unter) == str(nutzer_id):
+            eigene.append(unter)
+    # Höchstens ein paar offene Vorschauen je Person: Sonst füllt wiederholtes Hochladen die
+    # Platte. Die Vorschauen anderer bleiben unberührt.
+    eigene.sort(key=_alter, reverse=True)
+    for unter in eigene[ZWISCHENSPEICHER_MAX - 1 :]:
+        shutil.rmtree(unter, ignore_errors=True)
+
+
+def _archiv_erlaubt() -> None:
+    """Der Lexware-Import legt Kontakte, festgeschriebene Buchungen und Zahlungen an. Dafür
+    braucht es alle drei Rechte, nicht nur das zum Buchen."""
+    if not all(darf(current_user, r) for r in (Recht.STAMMDATEN, Recht.ZAHLUNGEN)):
+        abort(403)
 
 
 @bp.get("/archiv")
 @braucht_recht(Recht.BUCHEN)
 def archiv_start():
+    _archiv_erlaubt()
     return render_template("import_archiv.html", ergebnisse=None, token=None, fertig=False)
 
 
 @bp.post("/archiv")
 @braucht_recht(Recht.BUCHEN)
 def archiv():
+    _archiv_erlaubt()
     ordner = _zwischenspeicher()
     token = request.form.get("token", "")
-    if token and TOKEN.match(token) and (ordner / token).is_dir():
+    if (
+        token
+        and TOKEN.fullmatch(token)
+        and (ordner / token).is_dir()
+        and _besitzer(ordner / token) == str(current_user.id)
+    ):
         pfad = ordner / token
     else:
         hochgeladen = [d for d in request.files.getlist("dateien") if d and d.filename]
         if not hochgeladen:
             flash("Bitte mindestens eine ZIP-Datei auswählen.")
             return redirect(url_for("importieren.archiv_start"))
-        _alte_aufraeumen(ordner)
+        inhalte = [(datei.filename[:200], datei.read()) for datei in hochgeladen]
+        for name, daten in inhalte:
+            # Vor allem anderen: Ein ZIP mit Millionen Einträgen kostet schon beim Öffnen
+            # hunderte MB Speicher
+            if zu_viele_dateien(daten, MAX_DATEIEN_JE_ZIP):
+                flash(f"{name}: Das Archiv enthält zu viele Dateien.")
+                return redirect(url_for("importieren.archiv_start"))
+        _alte_aufraeumen(ordner, current_user.id)
         token = secrets.token_hex(16)
         pfad = ordner / token
         pfad.mkdir(parents=True)
-        for nr, datei in enumerate(hochgeladen, start=1):
-            (pfad / f"{nr:03d}.zip").write_bytes(datei.read())
-            (pfad / f"{nr:03d}.name").write_text(datei.filename[:200], encoding="utf-8")
+        (pfad / ".nutzer").write_text(str(current_user.id), encoding="ascii")
+        for nr, (name, daten) in enumerate(inhalte, start=1):
+            (pfad / f"{nr:03d}.zip").write_bytes(daten)
+            (pfad / f"{nr:03d}.name").write_text(name, encoding="utf-8")
     pruefen = request.form.get("aktion") != "importieren"
     bekannt: set = set()
     archive, listen, journale, belegexporte = [], [], [], []

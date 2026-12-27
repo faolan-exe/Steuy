@@ -18,11 +18,15 @@ class Vorschlag:
     zahlungsart: str | None = None  # „karte“ oder „bar“, wenn der Bon schon bezahlt ist
 
 
+# Text aus fremden Dateien: Länge und Ziffernfolgen sind begrenzt, damit ein präparierter Beleg
+# die Suche nicht minutenlang beschäftigt (lange Ziffernketten kosten sonst quadratisch Zeit).
+MAX_TEXT = 200_000
 _BETRAG = (
-    r"(-?\d{1,3}(?:[.\s]\d{3})+,\d{2}(?!\d)"  # 1.234,56
-    r"|-?\d{1,3}(?:,\d{3})+\.\d{2}(?!\d)"  # 1,234.56
-    r"|-?\d+,\d{2}(?!\d)"  # 12,50
-    r"|-?\d+\.\d{2}(?!\d))"  # 12.50
+    r"(?<!\d)"
+    r"(-?\d{1,3}(?:[.\s]\d{3}){1,4},\d{2}(?!\d)"  # 1.234,56
+    r"|-?\d{1,3}(?:,\d{3}){1,4}\.\d{2}(?!\d)"  # 1,234.56
+    r"|-?\d{1,12},\d{2}(?!\d)"  # 12,50
+    r"|-?\d{1,12}\.\d{2}(?!\d))"  # 12.50
 )
 _SUMMEN = [
     "gesamtbetrag",
@@ -48,7 +52,9 @@ _DATUM = re.compile(
 )
 _NUMMER = re.compile(
     r"(?:rechnungs?[\s-]*(?:nr|nummer|no)\.?|rechnung\s+nr\.?|beleg[\s-]*(?:nr|nummer)\.?"
-    r"|invoice\s*(?:no|number|nr|#)\.?|bestell[\s-]*nr\.?)\s*[:#]?\s*"
+    # „\s*(?:[:#]\s*)?“ statt „\s*[:#]?\s*“: Zwei Leerraum-Stücke nebeneinander kosten bei
+    # einer langen Folge von Leerzeichen quadratisch Zeit (eine winzige PDF legte so alles lahm)
+    r"|invoice\s*(?:no|number|nr|#)\.?|bestell[\s-]*nr\.?)\s*(?:[:#]\s*)?"
     r"(?P<nr>[A-Z0-9][A-Z0-9\-/_.]{2,30})",
     re.IGNORECASE,
 )
@@ -61,7 +67,7 @@ def _betrag(text: str) -> int | None:
     roh = re.sub(r"(?<=\d)\s(?=\d{3}\b)", ".", text)
     try:
         return euro_zu_cent(roh)
-    except GeldFormatFehler:
+    except (GeldFormatFehler, ValueError, OverflowError):
         return None
 
 
@@ -153,6 +159,7 @@ def finde_zahlungsart(text: str) -> str | None:
 
 
 def aus_text(text: str, quelle: str = "text") -> Vorschlag:
+    text = text[:MAX_TEXT]
     return Vorschlag(
         quelle=quelle,
         lieferant=finde_lieferant(text),

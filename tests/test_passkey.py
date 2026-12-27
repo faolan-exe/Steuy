@@ -103,7 +103,8 @@ def test_herausforderung_verfaellt(angemeldet, admin, monkeypatch):
     _, opt = optionen(angemeldet, "/profil/passkeys/optionen")
     credential = gerät.registrieren(opt)
     echt = time.time
-    monkeypatch.setattr(time, "time", lambda: echt() + 600)
+    # Die Herausforderung gilt 5 Minuten, die Passwortbestätigung 10
+    monkeypatch.setattr(time, "time", lambda: echt() + 400)
     antwort = angemeldet.post("/profil/passkeys", json={"credential": credential})
     assert antwort.status_code == 400 and "abgelaufen" in antwort.get_json()["fehler"]
 

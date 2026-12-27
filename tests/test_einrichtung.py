@@ -104,3 +104,94 @@ def test_datenbank_erlaubt_nur_ein_gewerbe(admin, session):
                 "VALUES (2, 'x', 'x', 'x', '12345', 'x', 'x@x.example')"
             )
         )
+
+
+# ---------- Einrichtung nur aus dem eigenen Netz ----------
+
+AUSSEN = {"REMOTE_ADDR": "203.0.113.50"}
+HTTPS = "https://steuy.example"
+
+
+def test_einrichtung_von_aussen_ist_gesperrt(client, session):
+    """Wer zuerst einrichtet, wird Admin: Aus dem Internet darf das nicht jeder sein."""
+    antwort = client.get("/einrichtung", environ_base=AUSSEN, base_url=HTTPS)
+    assert antwort.status_code == 403
+    seite = antwort.get_data(as_text=True)
+    assert "nur aus dem eigenen Netz" in seite and "admin_email" not in seite
+    antwort = client.post("/einrichtung", data=formular(), environ_base=AUSSEN, base_url=HTTPS)
+    assert antwort.status_code == 403
+    assert session.execute(select(Nutzer)).first() is None
+    assert session.execute(select(Gewerbe)).first() is None
+
+
+def test_einrichtung_aus_dem_eigenen_netz_geht_weiter(client, session):
+    for adresse in ("192.168.178.20", "10.0.0.5", "127.0.0.1"):
+        antwort = client.get("/einrichtung", environ_base={"REMOTE_ADDR": adresse})
+        assert antwort.status_code == 200 and "admin_email" in antwort.get_data(as_text=True)
+
+
+def test_einrichtung_hinter_unbekanntem_proxy_gilt_als_aussen(client):
+    """Ohne PROXY_ANZAHL ist die Adresse die des Proxys. Meldet er einen Besucher, weiß steuy
+    nicht, wer wirklich fragt, und lässt die Einrichtung nicht zu."""
+    antwort = client.get(
+        "/einrichtung",
+        environ_base={"REMOTE_ADDR": "172.18.0.1"},
+        headers={"X-Forwarded-For": "203.0.113.50"},
+    )
+    assert antwort.status_code == 403
+
+
+def test_einrichtung_von_aussen_mit_code(app, client, session):
+    app.config["EINRICHTUNGS_CODE"] = "mein-einmaliger-code-4711"
+    try:
+        seite = client.get("/einrichtung", environ_base=AUSSEN, base_url=HTTPS)
+        assert seite.status_code == 403 and "Einrichtungscode" in seite.get_data(as_text=True)
+        falsch = client.post(
+            "/einrichtung",
+            data={"einrichtungscode": "geraten"},
+            environ_base=AUSSEN,
+            base_url=HTTPS,
+        )
+        assert falsch.status_code == 403 and "stimmt nicht" in falsch.get_data(as_text=True)
+        richtig = client.post(
+            "/einrichtung",
+            data={"einrichtungscode": " mein-einmaliger-code-4711 "},
+            environ_base=AUSSEN,
+            base_url=HTTPS,
+        )
+        assert richtig.status_code == 302
+        offen = client.get("/einrichtung", environ_base=AUSSEN, base_url=HTTPS)
+        assert offen.status_code == 200 and "admin_email" in offen.get_data(as_text=True)
+        fertig = client.post("/einrichtung", data=formular(), environ_base=AUSSEN, base_url=HTTPS)
+        assert fertig.status_code == 302
+        assert session.execute(select(Nutzer)).scalar_one().email == ADMIN_EMAIL
+    finally:
+        app.config["EINRICHTUNGS_CODE"] = ""
+
+
+def test_einrichtungscode_laesst_sich_nicht_durchprobieren(app, client):
+    app.config["EINRICHTUNGS_CODE"] = "mein-einmaliger-code-4711"
+    try:
+        for i in range(10):
+            client.post(
+                "/einrichtung",
+                data={"einrichtungscode": f"versuch{i}"},
+                environ_base={"REMOTE_ADDR": f"203.0.113.{i + 1}"},
+                base_url=HTTPS,
+            )
+        gesperrt = client.post(
+            "/einrichtung",
+            data={"einrichtungscode": "mein-einmaliger-code-4711"},
+            environ_base=AUSSEN,
+            base_url=HTTPS,
+        )
+        assert gesperrt.status_code == 403 and "Zu viele" in gesperrt.get_data(as_text=True)
+    finally:
+        app.config["EINRICHTUNGS_CODE"] = ""
+
+
+def test_ohne_gesetzten_code_hilft_kein_geratener(client, session):
+    antwort = client.post(
+        "/einrichtung", data={"einrichtungscode": ""}, environ_base=AUSSEN, base_url=HTTPS
+    )
+    assert antwort.status_code == 403 and "EINRICHTUNGS_CODE" in antwort.get_data(as_text=True)

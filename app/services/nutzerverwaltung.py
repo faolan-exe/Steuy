@@ -116,6 +116,15 @@ def aendere_nutzer(
     if neues_passwort:
         nutzer.passwort_hash = hash_passwort(neues_passwort)
         aenderungen["passwort"] = "neu gesetzt"
+        # Ein neues Passwort vom Admin heißt: Konto zurückholen. Laufende Sitzungen und
+        # Passkeys enden, sonst käme, wer das Konto übernommen hatte, weiter hinein.
+        from app.services.passkey import loesche_alle
+
+        entfernt = loesche_alle(nutzer, admin_id)
+        if entfernt:
+            aenderungen["passkeys"] = f"{entfernt} entfernt"
+        nutzer.beende_sitzungen()
+        nutzer.vergiss_geraete()
 
     if aenderungen:
         protokolliere(

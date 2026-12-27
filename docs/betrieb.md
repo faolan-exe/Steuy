@@ -12,7 +12,7 @@ Voraussetzung: ein Server oder Rechner mit Docker und Docker Compose. Alles Weit
 
 ```sh
 git clone https://github.com/faolan-exe/Steuy.git steuy && cd steuy
-printf 'SECRET_KEY=%s\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" > .env
+(umask 077 && printf 'SECRET_KEY=%s\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" > .env)
 docker compose up -d --build
 ```
 
@@ -35,9 +35,11 @@ buchhaltung.example.de {
 Dann in der `.env` ergänzen und neu starten (`docker compose up -d`):
 
 ```
-SESSION_COOKIE_SECURE=1
 PROXY_ANZAHL=1
+BASIS_URL=https://buchhaltung.example.de
 ```
+
+Das Cookie der Anmeldung geht über https automatisch nur verschlüsselt. Was sonst dazugehört, steht in [steuy sicher im Internet betreiben](sicherheit.md).
 
 ### Von außen nur über HTTPS
 
@@ -50,7 +52,7 @@ Im **eigenen Netz** geht es ohne HTTPS weiter: Als eigenes Netz zählen die priv
 | `INTERNE_NETZE=203.0.113.0/24` | weitere Netze, die als eigenes Netz gelten, durch Komma getrennt (z. B. ein VPN mit öffentlichen Adressen) |
 | `NUR_HTTPS_VON_AUSSEN=0` | schaltet die Sperre ab, nicht empfohlen |
 
-**Wichtig:** Damit steuy erkennt, woher ein Besucher kommt, muss `PROXY_ANZAHL` zum Aufbau passen. Bei der Installation mit `lxc-installieren.sh` oder dem Proxmox-Skript stimmt das schon (nginx im Container, `PROXY_ANZAHL=1`). Steht davor noch ein weiterer Reverse Proxy mit dem Zertifikat (z. B. Nginx Proxy Manager), muss er `X-Forwarded-For` und `X-Forwarded-Proto` weitergeben. Dann sieht steuy die Adresse des Proxys als intern und lässt durch, was er schickt. Leite deshalb nie Port 80 deines Routers direkt auf steuy weiter, sondern nur 443 auf einen Proxy mit Zertifikat.
+**Wichtig:** Damit steuy erkennt, woher ein Besucher kommt, muss `PROXY_ANZAHL` zum Aufbau passen. Bei der Installation mit `lxc-installieren.sh` oder dem Proxmox-Skript stimmt das schon (nginx im Container, `PROXY_ANZAHL=1`). Steht davor noch ein weiterer Reverse Proxy mit dem Zertifikat (z. B. Nginx Proxy Manager), muss er `X-Forwarded-For` und `X-Forwarded-Proto` weitergeben. nginx im Container übernimmt daraus die echte Adresse des Besuchers und reicht nur sie an steuy weiter, `PROXY_ANZAHL` bleibt 1. Ob es stimmt, zeigt *Einstellungen → Update* unter „So sieht steuy dich gerade“. Leite nie Port 80 deines Routers direkt auf steuy weiter, sondern nur 443 auf einen Proxy mit Zertifikat. Mehr dazu: [steuy sicher im Internet betreiben](sicherheit.md).
 
 ### Update
 

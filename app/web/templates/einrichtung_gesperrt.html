@@ -1,0 +1,28 @@
+{% extends "basis.html" %}
+{% block titel %}Einrichtung – steuy{% endblock %}
+{% block navigation %}{% endblock %}
+{% block inhalt_klasse %}mittig{% endblock %}
+{% block inhalt %}
+<section class="karte anmeldekarte">
+  <div class="karte-kopf">
+    <h1>steuy ist noch nicht eingerichtet</h1>
+  </div>
+  <div class="karte-inhalt">
+    <p>Die erste Einrichtung legt das Admin-Konto an. Deshalb geht sie nur aus dem eigenen Netz, nicht aus dem Internet.</p>
+    {% if code_gesetzt %}
+    <p class="hinweis">Du richtest steuy auf einem Server im Internet ein? Dann gib den Einrichtungscode ein, den du in der Datei <code>.env</code> als <code>EINRICHTUNGS_CODE</code> eingetragen hast.</p>
+    {% if fehler %}<div class="fehlermeldung" role="alert">{{ fehler }}</div>{% endif %}
+    <form method="post" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="feldgruppe">
+        <input class="feld" id="einrichtungscode" name="einrichtungscode" type="password" placeholder=" " autocomplete="off" required autofocus>
+        <label class="feldlabel" for="einrichtungscode">Einrichtungscode</label>
+      </div>
+      <button type="submit" class="knopf knopf-primaer knopf-voll">Weiter</button>
+    </form>
+    {% else %}
+    <p class="hinweis">So geht es weiter: Öffne steuy über die Adresse im eigenen Netz (z. B. <code>http://192.168.x.x</code>) und richte es dort ein. Steht der Server nur im Internet, trage in der Datei <code>.env</code> einen selbst gewählten <code>EINRICHTUNGS_CODE=…</code> ein (mindestens 16 Zeichen), starte steuy neu und lade diese Seite noch einmal.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

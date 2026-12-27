@@ -2,7 +2,7 @@
 name = "steuy"
 license = "LicenseRef-PolyForm-Shield-1.0.0"
 license-files = ["LICENSE"]
-version = "0.12.2"
+version = "0.13.0"
 description = "Selbst gehostete Buchhaltungssoftware und Rechnungsprogramm für Kleinunternehmer und Kleingewerbe (§ 19 UStG, EÜR)"
 keywords = ["buchhaltung", "kleinunternehmer", "kleingewerbe", "rechnungsprogramm", "rechnungswesen", "eür", "self-hosted", "accounting", "invoicing", "flask"]
 classifiers = [
@@ -28,7 +28,7 @@ dependencies = [
     "weasyprint>=70.0",
     "segno>=1.6.6",
     "defusedxml>=0.7.1",
-    "pypdf>=6.21.2",
+    "pypdf>=7.2.0",
     "pytesseract>=0.3.13",
     "pypdfium2>=5.14.0",
     "pyotp>=2.10.0",

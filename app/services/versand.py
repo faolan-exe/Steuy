@@ -17,9 +17,11 @@ def _datum(wert: date | None) -> str:
 
 
 def dateiname(rechnung: Rechnung, mahnung: Mahnung | None = None) -> str:
+    from app.web.download import sauberer_name
+
     if mahnung:
-        return f"{mahnung.bezeichnung}-{rechnung.nummer}.pdf".replace(" ", "-")
-    return f"{rechnung.titel}-{rechnung.anzeige_nummer}.pdf".replace(" ", "-")
+        return sauberer_name(f"{mahnung.bezeichnung}-{rechnung.nummer}.pdf", "Mahnung.pdf")
+    return sauberer_name(f"{rechnung.titel}-{rechnung.anzeige_nummer}.pdf", "Beleg.pdf")
 
 
 def portal_link(rechnung: Rechnung) -> str | None:

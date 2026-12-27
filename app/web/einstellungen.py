@@ -36,8 +36,8 @@ from app.domain.rollen import (
 from app.domain.update import UPDATE_SCHRITTE
 from app.extensions import db
 from app.models import Mahnstufe, Nutzer
+from app.services import betriebspruefung, scaneingang
 from app.services import drucklayout as layoutdienst
-from app.services import scaneingang
 from app.services.drucklayout_vorschau import vorschau_html
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.firmendaten import aendere_firmendaten
@@ -57,6 +57,7 @@ from app.services.nutzerverwaltung import (
 )
 from app.services.protokoll import protokolliere
 from app.services.rechnungseinstellungen import (
+    MailServerGeaendert,
     NummerSchonVergeben,
     aendere_mail_einstellungen,
     aendere_rechnungseinstellungen,
@@ -86,6 +87,8 @@ from app.web.formulare import (
 )
 from app.web.rechte import braucht_recht
 from app.web.schalter import schalter_antwort
+from app.web.sitzung import braucht_bestaetigung
+from app.web.ziel import sicherer_pfad
 
 bp = Blueprint("einstellungen", __name__, url_prefix="/einstellungen")
 
@@ -206,10 +209,8 @@ def farbschema():
     if current_user.farbschema != wert:
         current_user.farbschema = wert
         db.session.commit()
-    zurueck = request.form.get("zurueck", "")
-    # Nur Pfade dieser Seite, keine fremden Adressen („//…“ wäre ein anderer Server)
-    if not zurueck.startswith("/") or zurueck.startswith("//") or "\\" in zurueck:
-        zurueck = url_for("einstellungen.darstellung")
+    # Nur Pfade dieser Seite, keine fremden Adressen
+    zurueck = sicherer_pfad(request.form.get("zurueck"), url_for("einstellungen.darstellung"))
     return schalter_antwort(FARBSCHEMATA[wert], zurueck)
 
 
@@ -225,6 +226,8 @@ def update():
         schritte=UPDATE_SCHRITTE,
         automatisch=update_moeglich(),
         version=VERSION,
+        betrieb=betriebspruefung.hinweise(),
+        sicht=betriebspruefung.lage(),
     )
 
 
@@ -278,6 +281,7 @@ def update_ueberspringen():
 
 @bp.route("/nutzer", methods=["GET", "POST"])
 @braucht_recht(Recht.NUTZER_VERWALTEN)
+@braucht_bestaetigung()
 def nutzer():
     formular = NutzerAnlegenFormular()
     if formular.validate_on_submit():
@@ -303,11 +307,19 @@ def nutzer():
 
 @bp.route("/nutzer/<int:nutzer_id>", methods=["GET", "POST"])
 @braucht_recht(Recht.NUTZER_VERWALTEN)
+@braucht_bestaetigung()
 def nutzer_bearbeiten(nutzer_id: int):
     person = db.session.get(Nutzer, nutzer_id) or abort(404)
     formular = NutzerBearbeitenFormular(obj=person)
     fehler = None
-    if formular.validate_on_submit():
+    if (
+        request.method == "POST"
+        and person.id == current_user.id
+        and (formular.neues_passwort.data or "").strip()
+    ):
+        # Sonst ließe sich an einem offenen Rechner das eigene Passwort ohne das alte ersetzen
+        fehler = "Dein eigenes Passwort änderst du im Profil (mit dem bisherigen Passwort)."
+    elif formular.validate_on_submit():
         try:
             aenderungen = aendere_nutzer(
                 person,
@@ -328,13 +340,36 @@ def nutzer_bearbeiten(nutzer_id: int):
             flash("Gespeichert." if aenderungen else "Keine Änderungen.")
             return redirect(url_for("einstellungen.nutzer"))
 
+    from app.services import passkey
+
     return render_template(
-        "nutzer_bearbeiten.html", formular=formular, person=person, fehler=fehler
+        "nutzer_bearbeiten.html",
+        formular=formular,
+        person=person,
+        fehler=fehler,
+        passkeys=passkey.liste(person),
     )
+
+
+@bp.post("/nutzer/<int:nutzer_id>/passkeys/<int:passkey_id>/loeschen")
+@braucht_recht(Recht.NUTZER_VERWALTEN)
+@braucht_bestaetigung("einstellungen.nutzer")
+def nutzer_passkey_loeschen(nutzer_id: int, passkey_id: int):
+    from app.services import passkey
+
+    person = db.session.get(Nutzer, nutzer_id) or abort(404)
+    try:
+        passkey.loesche_durch_admin(person, passkey_id, current_user.id)
+    except passkey.PasskeyFehler as e:
+        flash(str(e))
+    else:
+        flash(f"Passkey von {person.name} entfernt.")
+    return redirect(url_for("einstellungen.nutzer_bearbeiten", nutzer_id=nutzer_id))
 
 
 @bp.route("/rechte", methods=["GET", "POST"])
 @braucht_recht(Recht.NUTZER_VERWALTEN)
+@braucht_bestaetigung()
 def rechte():
     if request.method == "POST":
         neu = {
@@ -389,9 +424,14 @@ def email():
         formular.smtp_passwort.data = ""
     if formular.validate_on_submit():
         daten = {**formular.data, "passwort_loeschen": request.form.get("passwort_loeschen")}
-        geaendert = aendere_mail_einstellungen(gewerbe, daten, current_user.id)
-        flash("Gespeichert." if geaendert else "Keine Änderungen.")
-        return redirect(url_for("einstellungen.email"))
+        try:
+            geaendert = aendere_mail_einstellungen(gewerbe, daten, current_user.id)
+        except MailServerGeaendert as fehler:
+            db.session.rollback()
+            formular.smtp_passwort.errors.append(str(fehler))
+        else:
+            flash("Gespeichert." if geaendert else "Keine Änderungen.")
+            return redirect(url_for("einstellungen.email"))
     return render_template(
         "mail_einstellungen.html", formular=formular, eingerichtet=eingerichtet(), g_=gewerbe
     )
@@ -534,6 +574,7 @@ def mahnwesen():
 
 @bp.post("/zwei-faktor-pflicht")
 @braucht_recht(Recht.NUTZER_VERWALTEN)
+@braucht_bestaetigung("einstellungen.nutzer")
 def zwei_faktor_pflicht():
     gewerbe = aktuelles_gewerbe()
     pflicht = request.form.get("pflicht") == "y"
@@ -553,10 +594,18 @@ def zwei_faktor_pflicht():
 
 @bp.post("/nutzer/<int:nutzer_id>/zwei-faktor-zuruecksetzen")
 @braucht_recht(Recht.NUTZER_VERWALTEN)
+@braucht_bestaetigung("einstellungen.nutzer")
 def zwei_faktor_zuruecksetzen(nutzer_id: int):
     person = db.session.get(Nutzer, nutzer_id) or abort(404)
+    if person.id == current_user.id:
+        # Das eigene Konto ändert man im Profil, dort mit dem bisherigen Passwort
+        flash("Deine eigene Zwei-Faktor-Anmeldung schaltest du im Profil aus.")
+        return redirect(url_for("profil.profil"))
     deaktiviere(person, current_user.id)
-    flash(f"Zwei-Faktor-Anmeldung von {person.name} zurückgesetzt. Bitte neu einrichten lassen.")
+    flash(
+        f"Zwei-Faktor-Anmeldung von {person.name} zurückgesetzt, Passkeys entfernt und alle "
+        "Geräte abgemeldet. Bitte neu einrichten lassen."
+    )
     return redirect(url_for("einstellungen.nutzer_bearbeiten", nutzer_id=nutzer_id))
 
 

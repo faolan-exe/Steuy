@@ -27,8 +27,8 @@ TEXTE = {
     ),
     413: (
         "Die Datei ist zu groß",
-        "Auf einmal sind bis zu 100 MB erlaubt, je Datei höchstens 20 MB. Bitte lade weniger "
-        "oder kleinere Dateien hoch.",
+        "Belege gehen bis 20 MB je Datei und 100 MB auf einmal, Listen zum Importieren bis "
+        "25 MB, ein Logo bis 5 MB. Bitte lade weniger oder kleinere Dateien hoch.",
     ),
 }
 CSRF_TEXT = (

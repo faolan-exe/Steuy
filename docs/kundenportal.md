@@ -15,7 +15,7 @@ Du siehst am Beleg unter **Kundenlink**, ob und wann der Kunde den Link geöffne
 *Einstellungen → Rechnungen → Kundenportal*
 
 1. **Link zum Kundenportal in jede E-Mail einfügen**: standardmäßig an.
-2. **Postleitzahl abfragen**: Vor dem Öffnen fragt steuy die PLZ der Rechnungsadresse ab. Das schützt, falls eine Mail weitergeleitet wird. Nach 5 falschen Versuchen ist der Link 15 Minuten gesperrt.
+2. **Postleitzahl abfragen**: Vor dem Öffnen fragt steuy die PLZ der Rechnungsadresse ab. Das schützt, falls eine Mail weitergeleitet wird. Nach 5 falschen Versuchen ist die Eingabe von dieser Adresse aus 15 Minuten gesperrt. Nach insgesamt 20 falschen Eingaben sperrt steuy den Link dauerhaft und schickt dir eine Mail. Einen neuen Link erzeugst du dann am Beleg.
 3. **Öffentliche Adresse**: Unter dieser Adresse muss steuy aus dem Internet erreichbar sein, immer mit HTTPS, z. B. `https://rechnung.meinefirma.de`. Ohne Adresse gibt es keine Links.
 
 In der Mail steht der Link als Text und in der HTML-Fassung als Knopf. Löschst du die Zeile beim Senden aus dem Text, geht die Mail ohne Link raus.
@@ -49,7 +49,7 @@ PROXY_ANZAHL=1
 BASIS_URL=https://rechnung.meinefirma.de
 ```
 
-`BASIS_URL` mit `https://` schaltet außerdem sichere Cookies ein. Möchtest du auch die Anmeldung von unterwegs erreichen, gib den ganzen Server frei und richte für alle Konten die Zwei-Faktor-Anmeldung oder Passkeys ein (*Einstellungen → Nutzer → verpflichtend*).
+Über https geht das Cookie der Anmeldung automatisch nur verschlüsselt. `PROXY_ANZAHL` bleibt 1, auch wenn Caddy vor dem nginx des Containers steht: nginx übernimmt die echte Adresse des Besuchers aus dem, was Caddy meldet (siehe [steuy sicher im Internet betreiben](sicherheit.md)). Möchtest du auch die Anmeldung von unterwegs erreichen, gib den ganzen Server frei und richte für alle Konten die Zwei-Faktor-Anmeldung oder Passkeys ein (*Einstellungen → Nutzer → verpflichtend*).
 
 ## Wie sicher ist der Link?
 
@@ -58,6 +58,8 @@ BASIS_URL=https://rechnung.meinefirma.de
 - Ungültige und gesperrte Links sehen gleich aus und verraten nichts.
 - Die Seiten werden nicht zwischengespeichert, nicht von Suchmaschinen erfasst und geben den Link nicht als Referrer weiter.
 - Ging eine Mail an die falsche Adresse, sperrst du am Beleg mit **Link sperren und neu erzeugen** den alten Link sofort.
+- Schaltest du das Kundenportal aus, funktioniert kein Link mehr, auch keiner aus alten Mails.
+- Den Link sieht in steuy nur, wer Belege versenden darf. Wer nur lesen darf (z. B. die Steuerberatung), sieht nur, dass es einen gibt.
 - Jede Entscheidung zu einem Angebot steht mit Name, Nachricht, Zeit und IP-Adresse im Änderungsprotokoll.
 
 Ändert sich der `SECRET_KEY`, lassen sich bestehende Links nicht mehr anzeigen. Erzeuge sie dann am Beleg neu.

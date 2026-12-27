@@ -368,7 +368,7 @@ def test_schritte_im_skript_wie_in_der_app():
     assert f"GESAMT={len(UPDATE_SCHRITTE)}" in skript
 
 
-def _baue_umgebung(tmp_path, bauen_klappt=True):
+def _baue_umgebung(tmp_path, bauen_klappt=True, alt_startet=True):
     """Ein steuy-Ordner mit nachgebauten docker- und curl-Befehlen."""
     import tarfile
 
@@ -377,7 +377,7 @@ def _baue_umgebung(tmp_path, bauen_klappt=True):
     (ziel / "app" / "version.py").write_text('VERSION = "0.2.0"\n')
     (ziel / "update").mkdir()
     (ziel / "scripts").mkdir()
-    for name in ("update-ausfuehren.sh", "docker-sicherung.sh"):
+    for name in ("update-ausfuehren.sh", "docker-sicherung.sh", "docker-wiederherstellen.sh"):
         (ziel / "scripts" / name).write_text((ROOT / "scripts" / name).read_text())
         (ziel / "scripts" / name).chmod(0o755)
     neu = tmp_path / "neu" / "steuy-9.0.0"
@@ -389,12 +389,31 @@ def _baue_umgebung(tmp_path, bauen_klappt=True):
         tar.add(neu, arcname="steuy-9.0.0")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
+    # Nachgebautes docker: Die neue Version (9.0.0) startet nur, wenn bauen_klappt. Die alte
+    # startet nach dem Zurückrollen, außer alt_startet ist aus: Dann erst, nachdem der
+    # Datenstand zurückgespielt wurde (pg_restore gesehen).
     (bin_ / "docker").write_text(
         "#!/bin/sh\n"
-        'case "$*" in *pg_dump*) echo dump;; *tar*) echo ablage;; '
-        f'*up*) echo "Image wird gebaut"; exit {0 if bauen_klappt else 1};; esac\n'
+        f'neu=0; grep -q 9.0.0 "{ziel}/app/version.py" 2> /dev/null && neu=1\n'
+        f'echo "$*" >> "{tmp_path}/docker.log"\n'
+        'case "$*" in\n'
+        "  *pg_dump*) echo dump;;\n"
+        f'  *pg_restore*) touch "{tmp_path}/daten-zurueck";;\n'
+        "  *tar*) echo ablage;;\n"
+        '  *up*) echo "Image wird gebaut"\n'
+        f'    if [ "$neu" = 1 ]; then exit {0 if bauen_klappt else 1}; fi\n'
+        f'    if [ {1 if alt_startet else 0} = 1 ] || [ -f "{tmp_path}/daten-zurueck" ]; then\n'
+        f'      touch "{tmp_path}/laeuft"; exit 0; fi\n'
+        "    exit 1;;\n"
+        "esac\n"
     )
-    (bin_ / "curl").write_text("#!/bin/sh\nexit 0\n")
+    # curl meldet „gesund“, sobald ein Start geklappt hat (oder beim Laden der Version)
+    (bin_ / "curl").write_text(
+        "#!/bin/sh\n"
+        f'case "$*" in *gesund*) [ -f "{tmp_path}/laeuft" ] || '
+        f"[ {1 if bauen_klappt else 0} = 1 ];; "
+        "*) exit 0;; esac\n"
+    )
     for datei in bin_.iterdir():
         datei.chmod(0o755)
     (ziel / "update" / "anfrage").write_text('{"version": "v9.0.0"}')
@@ -402,6 +421,7 @@ def _baue_umgebung(tmp_path, bauen_klappt=True):
         "ZIEL": str(ziel),
         "SICHERUNG": str(tmp_path / "sicherung"),
         "UPDATE_QUELLE": str(archiv),
+        "PAUSE_PRUEFEN": "0",
         "PATH": f"{bin_}:/usr/bin:/bin",
     }
     return ziel, env
@@ -439,3 +459,158 @@ def test_update_skript_bei_fehler_alter_stand_und_schritt(tmp_path):
     assert status["zustand"] == "fehlgeschlagen" and status["nr"] == 5
     assert "alte läuft wieder" in status["meldung"]
     assert 'VERSION = "0.2.0"' in (ziel / "app" / "version.py").read_text()
+
+
+# ---------- Das Update-Skript traut der Anfrage aus der App nicht ----------
+
+
+def _skript_lauf(tmp_path, vorbereiten, version="0.2.0"):
+    (tmp_path / "update").mkdir()
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "version.py").write_text(f'VERSION = "{version}"\n')
+    vorbereiten(tmp_path / "update")
+    # Kein echtes curl: Kommt das Skript wider Erwarten bis zum Laden, geht nichts ins Netz
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "curl").write_text("#!/bin/sh\necho NETZ >&2\nexit 22\n")
+    (tmp_path / "bin" / "curl").chmod(0o755)
+    lauf = subprocess.run(
+        ["sh", str(ROOT / "scripts" / "update-ausfuehren.sh")],
+        env={"ZIEL": str(tmp_path), "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    status = tmp_path / "update" / "status.json"
+    return lauf, (json.loads(status.read_text()) if status.is_file() else None)
+
+
+@pytest.mark.parametrize(
+    "inhalt",
+    [
+        # Zweite Zeile mit gültiger Version: Früher reichte eine gültige Zeile
+        '{"version": "../../../../boese/repo/tar.gz/refs/tags/v9.9.9?"}\n{"version": "v9.9.9"}',
+        '{"version": "v9.9.9"}\n{"version": "../x"}',
+        '{"version": "v9.9.9\\n../x"}',
+        '{"version": "v1.2"}',
+        '{"version": "v1.2.3.4"}',
+        '{"version": "v99999.1.1"}',
+        '{"version": "$(id)"}',
+        '{"version": "v9.9.9", "version": "v8.8.8"}',
+        '{"x": {"version": "v9.9.9"}}',
+        "kein json",
+        "",
+    ],
+)
+def test_update_skript_nimmt_nur_eine_saubere_version(tmp_path, inhalt):
+    lauf, status = _skript_lauf(tmp_path, lambda u: (u / "anfrage").write_text(inhalt))
+    assert status["zustand"] == "fehlgeschlagen" and "Ungültige Version" in status["meldung"]
+    assert status["version"] == ""  # nichts aus der Anfrage landet in der Statusdatei
+    assert "Neue Version laden" not in lauf.stdout
+    assert not (tmp_path / "update" / "anfrage").exists()
+
+
+def test_update_skript_liest_keine_fremde_datei_ueber_einen_link(tmp_path):
+    geheim = tmp_path / "geheim.txt"
+    geheim.write_text('{"version": "v9.9.9"}')
+    lauf, status = _skript_lauf(tmp_path, lambda u: (u / "anfrage").symlink_to(geheim))
+    assert status["zustand"] == "fehlgeschlagen" and "Ungültige Version" in status["meldung"]
+    assert geheim.exists() and not (tmp_path / "update" / "anfrage").is_symlink()
+
+
+def test_update_skript_raeumt_ordner_statt_anfrage_weg(tmp_path):
+    def ordner(u):
+        (u / "anfrage").mkdir()
+        (u / "anfrage" / "x").write_text("x")
+
+    _, status = _skript_lauf(tmp_path, ordner)
+    assert status["zustand"] == "fehlgeschlagen"
+    assert not (tmp_path / "update" / "anfrage").exists()
+
+
+def test_update_skript_schreibt_status_nicht_in_fremden_ordner(tmp_path):
+    """status.json als Link auf einen Ordner: Die Datei darf nicht dort hineingelegt werden."""
+    fremd = tmp_path / "fremd"
+    fremd.mkdir()
+
+    def vorbereiten(u):
+        (u / "status.json").symlink_to(fremd, target_is_directory=True)
+        (u / "anfrage").write_text('{"version": "ungueltig"}')
+
+    _skript_lauf(tmp_path, vorbereiten)
+    import shutil
+
+    if shutil.which("mv") and subprocess.run(["mv", "--version"], capture_output=True).returncode:
+        pytest.skip("mv ohne -T (BSD): Der Schutz greift mit GNU mv, wie auf dem Server")
+    assert list(fremd.iterdir()) == []
+
+
+@pytest.mark.parametrize("ziel", ["v0.2.0", "v0.1.9", "v0.1.10"])
+def test_update_skript_spielt_nichts_aelteres_ein(tmp_path, ziel):
+    lauf, status = _skript_lauf(
+        tmp_path, lambda u: (u / "anfrage").write_text(f'{{"version": "{ziel}"}}')
+    )
+    assert status["zustand"] == "fehlgeschlagen" and "nicht neuer" in status["meldung"]
+    assert "Neue Version laden" not in lauf.stdout
+
+
+def test_update_skript_sichert_erst_nach_der_pruefung(tmp_path):
+    """Eine Anfrage, deren Download scheitert, darf keine Sicherung auslösen (Platte füllen)."""
+    ziel, env = _baue_umgebung(tmp_path)
+    env["UPDATE_QUELLE"] = str(tmp_path / "gibt-es-nicht.tar.gz")
+    subprocess.run(
+        ["sh", str(ziel / "scripts" / "update-ausfuehren.sh")],
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    status = json.loads((ziel / "update" / "status.json").read_text())
+    assert status["zustand"] == "fehlgeschlagen" and status["nr"] == 1
+    assert not (tmp_path / "sicherung").exists()
+
+
+def test_fertig_ohne_zeit_bringt_die_seite_nicht_zum_absturz():
+    from app.domain.update import update_lage
+
+    assert update_lage({"zustand": "fertig"}, 1000.0) == "bereit"
+    assert update_lage({"zustand": "fertig", "zeit": "x"}, 1000.0) == "bereit"
+
+
+def test_update_skript_spielt_daten_zurueck_wenn_die_alte_version_nicht_mehr_startet(tmp_path):
+    """Hat die neue Version die Datenbank schon umgestellt, kann die alte damit nicht starten.
+    Dann kommt der Datenstand von vor dem Update zurück, und die Meldung sagt das."""
+    ziel, env = _baue_umgebung(tmp_path, bauen_klappt=False, alt_startet=False)
+    subprocess.run(
+        ["sh", str(ziel / "scripts" / "update-ausfuehren.sh")],
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=120,
+    )
+    status = json.loads((ziel / "update" / "status.json").read_text())
+    assert status["zustand"] == "fehlgeschlagen"
+    assert "mit dem Datenstand von vor dem Update" in status["meldung"]
+    assert (tmp_path / "daten-zurueck").exists()
+    assert 'VERSION = "0.2.0"' in (ziel / "app" / "version.py").read_text()
+
+
+def test_update_skript_ohne_nginx_hinterlegt_keinen_webserver_hinweis(tmp_path):
+    ziel, env = _baue_umgebung(tmp_path)
+    env["NGINX_ORDNER"] = str(tmp_path / "kein-nginx")
+    subprocess.run(
+        ["sh", str(ziel / "scripts" / "update-ausfuehren.sh")],
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    stand = ziel / "update" / "webserver-stand"
+    if subprocess.run(["mv", "--version"], capture_output=True).returncode:
+        pytest.skip("mv ohne -T (BSD): Die Datei entsteht mit GNU mv, wie auf dem Server")
+    assert stand.read_text().strip() == "kein"
+
+
+def test_update_dienst_hat_eine_zeitgrenze():
+    dienst = (ROOT / "scripts" / "update-dienst-einrichten.sh").read_text()
+    assert "TimeoutStartSec=3h" in dienst

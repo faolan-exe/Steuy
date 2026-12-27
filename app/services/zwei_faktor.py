@@ -60,6 +60,7 @@ def bestaetige_einrichtung(nutzer: Nutzer, code: str) -> list[str]:
     if schritt is None:
         raise ZweiFaktorFehler("Der Code stimmt nicht. Bitte die Uhrzeit des Handys prüfen.")
     nutzer.totp_aktiv = True
+    nutzer.vergiss_geraete()  # ab jetzt zählt nur, wer auch den zweiten Faktor hatte
     nutzer.totp_letzter_schritt = schritt
     codes = _neue_codes(nutzer)
     protokolliere(
@@ -104,7 +105,7 @@ def pruefe_code_fuer(nutzer: Nutzer, code: str) -> bool:
 def neue_codes(nutzer: Nutzer, passwort: str) -> list[str]:
     if not nutzer.totp_aktiv:
         raise ZweiFaktorFehler("Die Zwei-Faktor-Anmeldung ist nicht eingerichtet.")
-    if not pruefe_passwort(nutzer.passwort_hash, passwort):
+    if not _passwort_stimmt(nutzer, passwort):
         raise ZweiFaktorFehler("Das Passwort stimmt nicht.")
     codes = _neue_codes(nutzer)
     protokolliere(
@@ -125,9 +126,20 @@ def offene_codes(nutzer: Nutzer) -> int:
     )
 
 
+def _passwort_stimmt(nutzer: Nutzer, passwort: str) -> bool:
+    """Passwortabfrage für Angemeldete, mit derselben Sperre wie die Bestätigungsseite. Sonst
+    ließe sich das Passwort über diese Formulare beliebig oft durchprobieren."""
+    from app.services.anmeldung import ZuVieleVersuche, pruefe_eigenes_passwort
+
+    try:
+        return pruefe_eigenes_passwort(nutzer, passwort)
+    except ZuVieleVersuche as sperre:
+        raise ZweiFaktorFehler(str(sperre)) from sperre
+
+
 def deaktiviere(nutzer: Nutzer, handelnd_id: int, passwort: str | None = None) -> None:
     """Selbst (mit Passwort) oder durch einen Admin (ohne Passwort, z. B. Handy verloren)."""
-    if passwort is not None and not pruefe_passwort(nutzer.passwort_hash, passwort):
+    if passwort is not None and not _passwort_stimmt(nutzer, passwort):
         raise ZweiFaktorFehler("Das Passwort stimmt nicht.")
     nutzer.totp_aktiv = False
     nutzer.totp_geheimnis = None
@@ -138,6 +150,14 @@ def deaktiviere(nutzer: Nutzer, handelnd_id: int, passwort: str | None = None) -
     db.session.execute(
         delete(Wiederherstellungscode).where(Wiederherstellungscode.nutzer_id == nutzer.id)
     )
+    if handelnd_id != nutzer.id:
+        # Zurücksetzen durch einen Admin (Handy verloren, Konto in fremder Hand): Auch Passkeys
+        # und laufende Sitzungen enden, sonst bliebe ein heimlich angelegter Zugang bestehen.
+        from app.services.passkey import loesche_alle
+
+        loesche_alle(nutzer, handelnd_id)
+        nutzer.beende_sitzungen()
+        nutzer.vergiss_geraete()
     protokolliere(
         "zwei_faktor_deaktiviert",
         nutzer_id=handelnd_id,
@@ -149,9 +169,13 @@ def deaktiviere(nutzer: Nutzer, handelnd_id: int, passwort: str | None = None) -
 
 
 def aendere_passwort(nutzer: Nutzer, alt: str, neu: str) -> None:
-    if not pruefe_passwort(nutzer.passwort_hash, alt):
+    if not _passwort_stimmt(nutzer, alt):
         raise ZweiFaktorFehler("Das bisherige Passwort stimmt nicht.")
     nutzer.passwort_hash = hash_passwort(neu)
+    nutzer.vergiss_geraete()
+    # Wer das Passwort ändert, will fremde Zugriffe loswerden: alle Sitzungen enden. Die
+    # eigene meldet die Route gleich wieder an (app/web/profil.py).
+    nutzer.beende_sitzungen()
     protokolliere(
         "passwort_geaendert", nutzer_id=nutzer.id, objekt_typ="nutzer", objekt_id=nutzer.id
     )
@@ -236,6 +260,7 @@ def bestaetige_mail_einrichtung(nutzer: Nutzer, code: str) -> list[str]:
     if not _pruefe_mail_code(nutzer, code):
         raise ZweiFaktorFehler("Der Code stimmt nicht oder ist abgelaufen. Bitte neu anfordern.")
     nutzer.totp_aktiv = True
+    nutzer.vergiss_geraete()  # ab jetzt zählt nur, wer auch den zweiten Faktor hatte
     nutzer.zwei_faktor_art = "mail"
     nutzer.totp_geheimnis = None
     nutzer.totp_letzter_schritt = None

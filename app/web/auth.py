@@ -11,7 +11,7 @@ from flask import (
     session,
     url_for,
 )
-from flask_login import current_user, login_user, logout_user
+from flask_login import current_user, logout_user
 
 from app.extensions import db
 from app.models import Nutzer
@@ -23,16 +23,17 @@ from app.services.anmeldung import (
     pruefe_zweiten_faktor,
 )
 from app.services.zwei_faktor import ZweiFaktorFehler, sende_mail_code
+from app.web import geraet
 from app.web.formulare import AnmeldeFormular, CodeFormular
+from app.web.sitzung import melde_an
+from app.web.ziel import sicherer_pfad
 
 bp = Blueprint("auth", __name__)
 
 
 def sicheres_ziel(ziel: str | None) -> str:
     """Nur relative Pfade dieser App, keine Weiterleitung auf fremde Seiten."""
-    if ziel and ziel.startswith("/") and not ziel.startswith("//") and "\\" not in ziel:
-        return ziel
-    return url_for("allgemein.start")
+    return sicherer_pfad(ziel, url_for("allgemein.start"))
 
 
 def _anmeldeseite(formular, fehler):
@@ -58,7 +59,10 @@ def anmelden():
     if formular.validate_on_submit():
         try:
             nutzer = pruefe_anmeldung(
-                formular.email.data, formular.passwort.data, request.remote_addr or "unbekannt"
+                formular.email.data,
+                formular.passwort.data,
+                request.remote_addr or "unbekannt",
+                geraet.kennung_fuer(formular.email.data),
             )
         except ZuVieleVersuche as sperre:
             return _anmeldeseite(formular, str(sperre)), 429
@@ -66,6 +70,7 @@ def anmelden():
             session.clear()
             session["zweiter_faktor"] = {
                 "id": nutzer.id,
+                "stand": nutzer.sitzung_version or 0,
                 "bis": time.time() + 300,
                 "ziel": sicheres_ziel(request.args.get("next")),
             }
@@ -73,9 +78,8 @@ def anmelden():
                 _mail_code_senden(nutzer)
             return redirect(url_for("auth.zweiter_faktor"))
         if nutzer:
-            session.clear()
-            login_user(nutzer)
-            return redirect(sicheres_ziel(request.args.get("next")))
+            melde_an(nutzer)
+            return geraet.merke(redirect(sicheres_ziel(request.args.get("next"))), nutzer)
         fehler = "E-Mail oder Passwort ist falsch."
         # Eingaben bleiben stehen, der Cursor steht im Passwortfeld zum Korrigieren
         formular.passwort.render_kw = {**formular.passwort.render_kw, "autofocus": True}
@@ -98,7 +102,9 @@ def _offener_nutzer() -> tuple[dict | None, Nutzer | None]:
         session.pop("zweiter_faktor", None)
         return None, None
     nutzer = db.session.get(Nutzer, offen["id"])
-    if not nutzer or not nutzer.is_active:
+    # Auch ein halb fertiger Anmeldeschritt endet, wenn inzwischen das Passwort geändert wurde
+    veraltet = nutzer is not None and offen.get("stand", 0) != (nutzer.sitzung_version or 0)
+    if not nutzer or not nutzer.is_active or veraltet:
         session.clear()
         return None, None
     return offen, nutzer
@@ -125,7 +131,10 @@ def zweiter_faktor():
     if formular.validate_on_submit():
         try:
             gueltig = pruefe_zweiten_faktor(
-                nutzer, formular.code.data, request.remote_addr or "unbekannt"
+                nutzer,
+                formular.code.data,
+                request.remote_addr or "unbekannt",
+                geraet.kennung_fuer(nutzer.email),
             )
         except ZuVieleVersuche as sperre:
             return render_template(
@@ -133,9 +142,8 @@ def zweiter_faktor():
             ), 429
         if gueltig:
             ziel = offen.get("ziel") or url_for("allgemein.start")
-            session.clear()
-            login_user(nutzer)
-            return redirect(ziel)
+            melde_an(nutzer)
+            return geraet.merke(redirect(ziel), nutzer)
         fehler = "Der Code stimmt nicht."
     return render_template("zweiter_faktor.html", formular=formular, fehler=fehler, nutzer=nutzer)
 
@@ -153,20 +161,22 @@ def passkey_optionen():
 
 @bp.post("/anmelden/passkey")
 def passkey_anmelden():
-    daten = request.get_json(silent=True) or {}
+    daten = request.get_json(silent=True)
+    if not isinstance(daten, dict):
+        return jsonify(fehler="Ungültige Anfrage."), 400
     try:
         nutzer = passkey.anmeldung_pruefen(daten.get("credential"))
     except passkey.PasskeyFehler as fehler:
         return jsonify(fehler=str(fehler)), 400
-    session.clear()
-    login_user(nutzer)
-    session["passkey_anmeldung"] = True
-    return jsonify(ok=True, ziel=sicheres_ziel(daten.get("ziel")))
+    melde_an(nutzer, mit_passkey=True)
+    return geraet.merke(jsonify(ok=True, ziel=sicheres_ziel(daten.get("ziel"))), nutzer)
 
 
 @bp.post("/abmelden")
 def abmelden():
     if current_user.is_authenticated:
+        # Abmelden gilt überall: Auch eine kopierte Sitzung dieses Kontos endet damit.
+        current_user.beende_sitzungen()
         protokolliere_abmeldung(current_user.id)
     logout_user()
     session.clear()

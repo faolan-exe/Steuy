@@ -56,10 +56,37 @@ def aendere_rechnungseinstellungen(gewerbe: Gewerbe, daten: dict, nutzer_id: int
     return aenderungen
 
 
+class MailServerGeaendert(ValueError):
+    pass
+
+
 def aendere_mail_einstellungen(gewerbe: Gewerbe, daten: dict, nutzer_id: int) -> list[str]:
     """Speichert den SMTP-Zugang. Leeres Passwort heißt: bisheriges behalten."""
     from app.services.geheimnis import verschluessele
 
+    if daten.get("smtp_passwort") and daten["smtp_passwort"] == gewerbe.smtp_passwort:
+        # Feld fehlte in der Anfrage: Das Formular liefert dann den gespeicherten Wert zurück
+        daten = {**daten, "smtp_passwort": ""}
+
+    def _wert(feld):
+        wert = daten.get(feld)
+        return (wert.strip() or None) if isinstance(wert, str) else wert
+
+    anderer_server = (gewerbe.smtp_server or "").lower() != (_wert("smtp_server") or "").lower()
+    # Auch ohne Verschlüsselung ginge das gespeicherte Passwort im Klartext über die Leitung
+    if _wert("smtp_verschluesselung") == "keine" and gewerbe.smtp_verschluesselung != "keine":
+        anderer_server = True
+    if (
+        anderer_server
+        and gewerbe.smtp_passwort
+        and not daten.get("smtp_passwort")
+        and not daten.get("passwort_loeschen")
+    ):
+        # Sonst ginge das gespeicherte Passwort beim nächsten Versand an den neuen Server
+        raise MailServerGeaendert(
+            "Für einen anderen Mailserver oder den Versand ohne Verschlüsselung bitte das "
+            "Passwort neu eingeben."
+        )
     geaendert = []
     for feld in (
         "smtp_server",

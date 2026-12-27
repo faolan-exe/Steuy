@@ -91,11 +91,15 @@
       {% elif not portal.adresse %}
       <p class="hinweis">Damit Kunden den Link öffnen können, braucht steuy eine öffentliche Adresse. {% if darf("einstellungen") %}<a href="{{ url_for('einstellungen.rechnungen') }}#portal-einstellungen">Jetzt eintragen</a>{% endif %}</p>
       {% elif portal.link %}
+      {% if portal.url %}
       <div class="kopierzeile">
         <input class="feld" type="text" readonly value="{{ portal.url }}" aria-label="Kundenlink" data-kopierfeld>
         <button type="button" class="knopf" data-kopieren-aus="[data-kopierfeld]">Kopieren</button>
         <a class="knopf" href="{{ portal.url }}" target="_blank" rel="noopener noreferrer">Öffnen</a>
       </div>
+      {% else %}
+      <p class="hinweis">Zu diesem Beleg gibt es einen Kundenlink. Sehen kann ihn nur, wer Belege versenden darf.</p>
+      {% endif %}
       <p class="hinweis">
         {% if portal.link.zuletzt_abgerufen %}Vom Kunden angesehen: {{ portal.link.abrufe }}×, zuletzt {{ portal.link.zuletzt_abgerufen | datum_zeit }}.{% else %}Noch nicht angesehen.{% endif %}
         {% if portal.link.entschieden_am %}<br>Online {{ "angenommen" if r.status == "angenommen" else "abgelehnt" }} am {{ portal.link.entschieden_am | datum_zeit }}{% if portal.link.entschieden_von %} von {{ portal.link.entschieden_von }}{% endif %}.{% if portal.link.kommentar %} Nachricht: „{{ portal.link.kommentar }}“{% endif %}{% endif %}

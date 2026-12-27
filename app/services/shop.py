@@ -5,7 +5,9 @@ unter „Zu prüfen“ auf Freigabe, außer der Auto-Modus ist an.
 """
 
 import base64
+import ipaddress
 import json
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -59,6 +61,10 @@ def eingerichtet() -> bool:
     return bool(gewerbe and gewerbe.shop_url and gewerbe.shop_schluessel and gewerbe.shop_geheimnis)
 
 
+def _host(url: str | None) -> str:
+    return (urllib.parse.urlsplit(url or "").hostname or "").lower()
+
+
 def pruefe_url(url: str) -> str:
     url = (url or "").strip().rstrip("/")
     teile = urllib.parse.urlsplit(url)
@@ -68,6 +74,44 @@ def pruefe_url(url: str) -> str:
     if not teile.hostname:
         raise ShopFehler("Bitte die Adresse des Shops angeben, z. B. https://mein-shop.de")
     return url
+
+
+class _KeineUmleitung(urllib.request.HTTPRedirectHandler):
+    """Die Zugangsdaten gehen nur an die eingetragene Adresse. Einer Weiterleitung zu folgen
+    hieße, sie an einen anderen Server zu schicken (auch an einen im eigenen Netz)."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OHNE_UMLEITUNG = urllib.request.build_opener(_KeineUmleitung)
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+MAX_SEITEN = 200  # Bestellseiten je Abruf (à 50), mehr behauptet nur ein kaputter Shop
+MAX_ANTWORT = 10 * 1024 * 1024
+
+
+def pruefe_ziel(host: str) -> None:
+    """Der Shop liegt im Internet. Adressen im eigenen Netz (Router, andere Dienste) sind
+    kein Ziel für den Abruf, außer es ist mit SHOP_INTERN=1 ausdrücklich erlaubt."""
+    if current_app.config.get("SHOP_INTERN"):
+        return
+    try:
+        adressen = {eintrag[4][0] for eintrag in socket.getaddrinfo(host, None)}
+    except OSError as fehler:
+        raise ShopFehler(
+            "Der Shop ist nicht erreichbar. Adresse und Internetverbindung prüfen."
+        ) from fehler
+    for adresse in adressen:
+        ip = ipaddress.ip_address(adresse.split("%")[0])
+        nat64 = isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        # NAT64 (64:ff9b::/96) gilt als öffentlich, führt aber auf IPv4-Adressen, auch interne
+        if not ip.is_global or nat64:
+            raise ShopFehler(
+                "Die Shop-Adresse zeigt in das eigene Netz. Der Abruf geht nur zu Shops im "
+                "Internet (für einen Shop im eigenen Netz: SHOP_INTERN=1 in der .env)."
+            )
 
 
 def _anfrage(pfad: str, parameter: dict) -> tuple[list | dict, dict]:
@@ -81,10 +125,22 @@ def _anfrage(pfad: str, parameter: dict) -> tuple[list | dict, dict]:
     anfrage = urllib.request.Request(
         url, headers={"Authorization": f"Basic {zugang}", "User-Agent": "steuy"}
     )
+    pruefe_ziel(urllib.parse.urlsplit(url).hostname or "")
     try:
-        with urllib.request.urlopen(anfrage, timeout=ZEITLIMIT) as antwort:  # noqa: S310
-            return json.loads(antwort.read().decode()), dict(antwort.headers)
+        with _OHNE_UMLEITUNG.open(anfrage, timeout=ZEITLIMIT) as antwort:  # noqa: S310
+            roh = antwort.read(MAX_ANTWORT + 1)
+            if len(roh) > MAX_ANTWORT:
+                raise ShopFehler("Die Antwort des Shops ist zu groß.")
+            try:
+                return json.loads(roh.decode()), dict(antwort.headers)
+            except RecursionError as fehler:
+                raise ShopFehler("Die Antwort des Shops ist nicht lesbar.") from fehler
     except urllib.error.HTTPError as fehler:
+        if 300 <= fehler.code < 400:
+            raise ShopFehler(
+                "Der Shop leitet auf eine andere Adresse weiter. Bitte die endgültige Adresse "
+                "eintragen (mit https:// und, falls nötig, mit www)."
+            ) from fehler
         if fehler.code in (401, 403):
             raise ShopFehler(
                 "Der Shop lehnt die Schlüssel ab. Bitte Consumer Key und Secret prüfen "
@@ -118,8 +174,13 @@ def hole_bestellungen(geaendert_seit: datetime | None) -> Iterable[dict]:
     while True:
         daten, kopf = _anfrage("orders", {**parameter, "page": seite})
         yield from daten
-        seiten = int(kopf.get("X-WP-TotalPages") or kopf.get("x-wp-totalpages") or 1)
-        if seite >= seiten or not daten:
+        if not isinstance(daten, list):
+            raise ShopFehler("Der Shop antwortet nicht mit einer Liste von Bestellungen.")
+        try:
+            seiten = int(kopf.get("X-WP-TotalPages") or kopf.get("x-wp-totalpages") or 1)
+        except ValueError:
+            seiten = 1
+        if seite >= min(seiten, MAX_SEITEN) or not daten:
             return
         seite += 1
 
@@ -381,10 +442,30 @@ def speichere_einstellungen(gewerbe, daten: dict, nutzer_id: int) -> list[str]:
     geaendert = []
     url = (daten.get("shop_url") or "").strip()
     url = pruefe_url(url) if url else None
+    # Fehlt ein Schlüsselfeld in der Anfrage ganz, liefert das Formular den gespeicherten
+    # (verschlüsselten) Wert zurück. Der zählt nicht als neue Eingabe.
+    for feld in ("shop_schluessel", "shop_geheimnis"):
+        if daten.get(feld) and daten[feld] == getattr(gewerbe, feld):
+            daten = {**daten, feld: ""}
+    neue_schluessel = bool(daten.get("shop_schluessel") and daten.get("shop_geheimnis"))
+    if (
+        url
+        and _host(url) != _host(gewerbe.shop_url)
+        and (gewerbe.shop_schluessel or gewerbe.shop_geheimnis)
+        and not neue_schluessel
+        and not daten.get("trennen")
+    ):
+        # Sonst gingen die gespeicherten Schlüssel beim nächsten Abruf an den neuen Server
+        raise ShopFehler(
+            "Für eine andere Shop-Adresse bitte Consumer Key und Consumer Secret neu eingeben."
+        )
     if url != gewerbe.shop_url:
         gewerbe.shop_url = url
         gewerbe.shop_letzter_abruf = None  # anderer Shop: alles neu abrufen
         geaendert.append("shop_url")
+        if url is None and not neue_schluessel:
+            # Ohne Adresse keine Schlüssel: Sonst gingen sie später an die nächste Adresse
+            gewerbe.shop_schluessel = gewerbe.shop_geheimnis = None
     for feld in ("shop_schluessel", "shop_geheimnis"):
         if daten.get(feld):
             setattr(gewerbe, feld, verschluessele(daten[feld].strip()))

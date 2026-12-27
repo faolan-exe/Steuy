@@ -91,6 +91,7 @@ from app.services.zahlungen import (
     skonto_zur_zahlung,
     storniere_zahlung,
 )
+from app.web.download import kopfzeile
 from app.web.formulare import SendenFormular, ZahlungFormular
 from app.web.rechnungseditor import (
     Ansicht,
@@ -248,7 +249,11 @@ def _portal(rechnung: Rechnung) -> dict:
         "eingeschaltet": bool(gewerbe and gewerbe.kundenportal),
         "adresse": kundenportal.oeffentliche_adresse(),
         "link": link,
-        "url": kundenportal.url(link) if link else None,
+        # Wer den Link kennt, kann als Kunde auftreten (Angebot annehmen). Deshalb sieht ihn
+        # nur, wer Belege auch versenden darf. Alle anderen sehen nur, dass es ihn gibt.
+        "url": kundenportal.url(link)
+        if link and darf(current_user, Recht.RECHNUNGEN_VERSENDEN)
+        else None,
     }
 
 
@@ -502,7 +507,12 @@ def finalisieren(rechnung_id: int):
     except NichtBearbeitbar:
         return redirect(url_for("rechnungen.detail", rechnung_id=rechnung.id))
     flash(f"{rechnung.belegname} {rechnung.nummer} ist finalisiert.")
-    if request.form.get("bezahlt") == "y" and rechnung.ist_rechnung and rechnung.offen_cent > 0:
+    if (
+        request.form.get("bezahlt") == "y"
+        and rechnung.ist_rechnung
+        and rechnung.offen_cent > 0
+        and darf(current_user, Recht.ZAHLUNGEN)
+    ):
         art = request.form.get("zahlungsart", "bar")
         try:
             erfasse_zahlung(
@@ -538,7 +548,7 @@ def pdf_anzeigen(rechnung_id: int):
     return Response(
         inhalt,
         mimetype="application/pdf",
-        headers={"Content-Disposition": f'{art}; filename="{name}"'},
+        headers={"Content-Disposition": kopfzeile(name, art == "attachment")},
     )
 
 
@@ -554,7 +564,7 @@ def xml_herunterladen(rechnung_id: int):
         ablage.lies(rechnung.xml_sha256),
         mimetype="application/xml",
         headers={
-            "Content-Disposition": f'attachment; filename="{name}"',
+            "Content-Disposition": kopfzeile(name, herunterladen=True),
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'",
         },
@@ -753,7 +763,7 @@ def mahnung_pdf(rechnung_id: int, mahnung_id: int):
     return Response(
         inhalt,
         mimetype="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{name}"'},
+        headers={"Content-Disposition": kopfzeile(name)},
     )
 
 

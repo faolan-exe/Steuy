@@ -60,6 +60,7 @@ nav:
       - Thin Client, ohne Vorkenntnisse: thinclient.md
       - Proxmox-Container: lxc.md
       - Betrieb mit Docker: betrieb.md
+      - Sicher im Internet: sicherheit.md
   - Benutzen:
       - Häufige Fragen: faq.md
       - Wiederkehrende Rechnungen: wiederkehrend.md

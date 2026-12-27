@@ -3,13 +3,23 @@ from flask import Flask
 
 from app.config import Config
 from app.extensions import csrf, db, login_manager, migrate
+from app.web.anfrage import Anfrage
 
 
 def create_app(config: type[Config] = Config) -> Flask:
     app = Flask(__name__, template_folder="web/templates", static_folder="web/static")
+    app.request_class = Anfrage
     app.config.from_object(config)
     if not app.config.get("SECRET_KEY"):
         raise RuntimeError("SECRET_KEY fehlt. Bitte in der .env setzen (Vorlage: .env.example).")
+    # Mit dem Schlüssel lassen sich Anmeldungen fälschen und gespeicherte Zugangsdaten lesen.
+    # Ein kurzer ließe sich erraten. Sehr kurze lehnt steuy ab, alles unter 32 Zeichen meldet
+    # die Seite Einstellungen → Update (app/services/betriebspruefung.py).
+    if len(app.config["SECRET_KEY"]) < 16 and not app.config.get("TESTING"):
+        raise RuntimeError(
+            "SECRET_KEY ist zu kurz (unter 16 Zeichen). Bitte einen langen Zufallswert setzen, "
+            'z. B. mit: python3 -c "import secrets; print(secrets.token_hex(32))"'
+        )
 
     # Hinter einem Reverse Proxy die echte Client-Adresse übernehmen (für die Anmeldesperre)
     if app.config.get("PROXY_ANZAHL"):
@@ -71,8 +81,10 @@ def create_app(config: type[Config] = Config) -> Flask:
 
     from app.web.nur_https import registriere as registriere_nur_https
     from app.web.sicherheit import registriere as registriere_sicherheit
+    from app.web.sitzung import registriere as registriere_sitzung
 
     registriere_sicherheit(app)
+    registriere_sitzung(app)
     registriere_nur_https(app)  # als erste Prüfung jeder Anfrage, siehe app/web/nur_https.py
     registriere_zugang(app)
 
@@ -119,6 +131,14 @@ def create_app(config: type[Config] = Config) -> Flask:
 
         dienst()
 
+    @app.cli.command("laufzeit-adresse")
+    def laufzeit_adresse():
+        """Eingeschränkte Datenbankrolle für den Betrieb anlegen und ihre Adresse ausgeben
+        (für scripts/docker-laufzeit.sh, enthält das Passwort der Rolle)."""
+        from app.services.datenbankrolle import laufzeit_adresse as adresse
+
+        click.echo(adresse())
+
     @app.cli.command("passwort-setzen")
     @click.argument("email")
     def passwort_setzen(email):
@@ -142,9 +162,19 @@ def create_app(config: type[Config] = Config) -> Flask:
             nutzer.passwort_hash = hash_passwort(passwort)
         except PasswortZuKurz as fehler:
             raise click.ClickException(str(fehler)) from fehler
+        # Konto zurückholen: laufende Sitzungen und Passkeys enden
+        from app.services.passkey import loesche_alle
+
+        entfernt = loesche_alle(nutzer, None)
+        nutzer.beende_sitzungen()
+        nutzer.vergiss_geraete()
         protokolliere("passwort_auf_server_gesetzt", nutzer_id=nutzer.id)
         db.session.commit()
         click.echo(f"Neues Passwort für {nutzer.email} gesetzt. Anmelden geht ab sofort.")
+        click.echo(
+            "Alle laufenden Anmeldungen dieses Kontos sind beendet"
+            + (f", {entfernt} Passkey(s) entfernt." if entfernt else ".")
+        )
 
     @app.cli.command("erinnerungen")
     def erinnerungen():

@@ -7,9 +7,9 @@ VERSION_MUSTER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
 # Schritte des Updates, in derselben Reihenfolge wie in scripts/update-ausfuehren.sh
 UPDATE_SCHRITTE = (
-    "Sicherung anlegen",
     "Neue Version laden",
     "Version prüfen",
+    "Sicherung anlegen",
     "Programm ersetzen",
     "Neu bauen und starten",
     "Neue Version prüfen",
@@ -34,7 +34,7 @@ def update_lage(status: dict, jetzt: float) -> str:
         return "haengt" if alter is not None and alter > LAUF_STILL_HOECHSTENS else "laeuft"
     if zustand == "fertig":
         # Die Erfolgsmeldung nur einen Tag lang zeigen, danach ist die Seite wieder normal
-        return "bereit" if alter > 24 * 3600 else "fertig"
+        return "bereit" if alter is None or alter > 24 * 3600 else "fertig"
     if zustand == "fehlgeschlagen":
         return zustand
     return "bereit"

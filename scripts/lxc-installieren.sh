@@ -34,6 +34,14 @@ echo "==> 1/5 Grundpakete und Webserver"
 apt-get update -q
 apt-get install -y -q ca-certificates curl git openssl nginx
 
+# Sicherheitsupdates des Betriebssystems von selbst einspielen (nginx, OpenSSL).
+# steuy selbst aktualisierst du weiter per Knopfdruck in den Einstellungen.
+if apt-get install -y -q unattended-upgrades > /dev/null 2>&1 &&
+    [ ! -f /etc/apt/apt.conf.d/20auto-upgrades ]; then
+    printf '%s\n' 'APT::Periodic::Update-Package-Lists "1";' \
+        'APT::Periodic::Unattended-Upgrade "1";' > /etc/apt/apt.conf.d/20auto-upgrades
+fi
+
 docker_archiv_einrichten() {
     install -m 0755 -d /etc/apt/keyrings
     curl -fsSL "https://download.docker.com/linux/${ID}/gpg" -o /etc/apt/keyrings/docker.asc
@@ -107,53 +115,13 @@ COMPOSE_BAKE=false docker compose up -d --build --wait ||
     fehler "steuy startet nicht. Die Meldungen zeigt: cd $ZIEL && docker compose logs"
 
 echo "==> 5/5 Webserver einrichten"
-SEITE=/etc/nginx/sites-available/steuy
-if [ ! -f "$SEITE" ]; then
-    cat > "$SEITE" << 'EOF'
-# steuy: nginx leitet an die App im Container weiter (nur lokal auf Port 8000).
-# HTTPS und eine Domain richtest du später mit certbot ein, siehe docs/lxc.md.
-
-# Steht ein Reverse Proxy mit Zertifikat davor (z. B. Nginx Proxy Manager im Heimnetz), gilt
-# sein X-Forwarded-Proto. Sonst hielte steuy die Verbindung für http, und Passkeys gingen nicht.
-# Nur Anfragen aus dem eigenen Netz dürfen das angeben.
-geo $steuy_netz_intern {
-    default 0;
-    10.0.0.0/8 1;
-    172.16.0.0/12 1;
-    192.168.0.0/16 1;
-    127.0.0.0/8 1;
-    100.64.0.0/10 1;
-    ::1/128 1;
-    fc00::/7 1;
-}
-map "$steuy_netz_intern:$http_x_forwarded_proto" $steuy_schema {
-    default $scheme;
-    "1:https" https;
-}
-
-server {
-    listen 80 default_server;
-    server_name _;
-
-    # Belege hochladen: steuy erlaubt bis zu 100 MB pro Anfrage
-    client_max_body_size 100m;
-
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $steuy_schema;
-        proxy_read_timeout 120s;
-    }
-}
-EOF
-    rm -f /etc/nginx/sites-enabled/default
-    ln -sf "$SEITE" /etc/nginx/sites-enabled/steuy
-else
-    echo "    Vorhandene nginx-Einstellung bleibt unverändert."
-fi
-nginx -t > /dev/null 2>&1 || fehler "Die nginx-Einstellung ist fehlerhaft. Prüfen mit: nginx -t"
+# Eigenes Skript, weil auch jedes Update es aufruft (scripts/webserver-einrichten.sh): echte
+# Adresse der Besucher hinter einem Reverse Proxy, Bremse für Anmeldeversuche, kleine Anfragen
+# als Standard. Eine eigene nginx-Seite bleibt unverändert (Rückgabe 3).
+ergebnis=0
+ZIEL="$ZIEL" sh "$ZIEL/scripts/webserver-einrichten.sh" || ergebnis=$?
+[ "$ergebnis" -eq 0 ] || [ "$ergebnis" -eq 3 ] ||
+    fehler "Die nginx-Einstellung ist fehlerhaft. Prüfen mit: nginx -t"
 systemctl enable nginx > /dev/null 2>&1 || true
 systemctl restart nginx
 

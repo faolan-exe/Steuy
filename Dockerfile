@@ -27,11 +27,11 @@ RUN uv sync --locked --no-dev
 
 COPY app ./app
 COPY migrations ./migrations
-COPY scripts/docker-start.sh ./scripts/docker-start.sh
+COPY scripts/docker-start.sh scripts/docker-vorbereiten.sh ./scripts/
 
 RUN useradd --create-home --uid 1000 steuy \
-    && mkdir -p /daten/ablage /daten/scan-eingang /daten/freigabe \
-    && chown -R steuy:steuy /daten
+    && mkdir -p /daten/ablage /daten/scan-eingang /daten/freigabe /daten/archiv-upload /laufzeit \
+    && chown -R steuy:steuy /daten /laufzeit
 USER steuy
 
 EXPOSE 8000

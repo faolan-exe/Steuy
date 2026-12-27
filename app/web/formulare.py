@@ -171,6 +171,12 @@ class CodeFormular(FlaskForm):
     )
 
 
+class PasswortBestaetigenFormular(FlaskForm):
+    passwort = passwortfeld(
+        "Dein Passwort", [DataRequired(PFLICHT)], autocomplete="current-password"
+    )
+
+
 class PasswortAendernFormular(FlaskForm):
     alt = passwortfeld(
         "Bisheriges Passwort", [DataRequired(PFLICHT)], autocomplete="current-password"
@@ -194,11 +200,13 @@ class AnmeldeFormular(FlaskForm):
     # die Felder sicher und füllen sie aus.
     email = EmailField(
         "E-Mail",
-        [DataRequired(PFLICHT)],
+        [DataRequired(PFLICHT), Length(max=254)],
         filters=OHNE_LEERZEICHEN,
         render_kw={"autocomplete": "username", "autocapitalize": "none", "spellcheck": "false"},
     )
-    passwort = passwortfeld("Passwort", [DataRequired(PFLICHT)], autocomplete="current-password")
+    passwort = passwortfeld(
+        "Passwort", [DataRequired(PFLICHT), Length(max=1000)], autocomplete="current-password"
+    )
 
 
 ROLLEN_AUSWAHL = [(rolle.value, name) for rolle, name in ROLLEN_NAMEN.items()]

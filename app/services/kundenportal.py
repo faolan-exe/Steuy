@@ -22,6 +22,10 @@ from app.services.geheimnis import entschluessele, verschluessele
 from app.services.protokoll import protokolliere
 
 PORTAL_BELEGARTEN = ("rechnung", "angebot", "korrektur", "lieferschein")
+# Die PLZ hat nur wenige tausend mögliche Werte. Die Sperre je Adresse (15 Minuten) lässt sich
+# mit wechselnden Adressen umgehen, deshalb ist nach so vielen falschen Eingaben insgesamt der
+# Link selbst dauerhaft gesperrt. Ein neuer Link kommt nur aus steuy.
+MAX_PLZ_FEHLER = 20
 
 
 class PortalFehler(ValueError):
@@ -132,6 +136,10 @@ def finde(schluessel: str) -> Kundenlink | None:
     """Nur aktive Links zu festgeschriebenen Belegen. Unbekannt und gesperrt sehen gleich aus."""
     if not schluessel or len(schluessel) > 100:
         return None
+    # Portal ausgeschaltet heißt: Kein Link geht mehr, auch keiner aus alten Mails
+    gewerbe = aktuelles_gewerbe()
+    if not gewerbe or not gewerbe.kundenportal:
+        return None
     link = db.session.execute(
         select(Kundenlink).where(Kundenlink.schluessel_hash == _hash(schluessel))
     ).scalar_one_or_none()
@@ -154,23 +162,66 @@ def pruefe_plz(link: Kundenlink, eingabe: str, ip: str = "unbekannt") -> bool:
     zwar je Link und Adresse wie bei der Anmeldung (app/domain/sperre.py): Wer fremd rät,
     sperrt nicht den echten Kunden aus."""
     from app.domain.sperre import gesperrt
-    from app.services.anmeldung import _fehlversuche, _hash, _merke
+    from app.services.anmeldung import _fehlversuche, _hash, _merke, absender_hash
 
     jetzt = datetime.now(UTC)
-    link_hash, ip_hash = _hash(f"kundenlink:{link.id}"), _hash(ip)
+    # Eigener Zählerbereich: Falsche Postleitzahlen sperren nicht die Anmeldung und umgekehrt
+    link_hash, ip_hash = _hash(str(link.id), "kundenlink"), absender_hash(ip, bereich="portal")
     if gesperrt(
         _fehlversuche(jetzt, email_hash=link_hash, ip_hash=ip_hash),
-        _fehlversuche(jetzt, ip_hash=ip_hash),
+        _fehlversuche(jetzt, seit_erfolg=False, ip_hash=ip_hash),
         jetzt,
         _fehlversuche(jetzt, email_hash=link_hash),
     ):
         raise PortalFehler("Zu viele Versuche. Bitte in 15 Minuten erneut versuchen.")
-    richtig = hmac.compare_digest(_plz(eingabe), _plz(link.rechnung.empfaenger_plz))
+    # Als Bytes vergleichen: compare_digest wirft bei Text mit Umlauten einen Fehler
+    richtig = hmac.compare_digest(
+        _plz(eingabe).encode(), _plz(link.rechnung.empfaenger_plz).encode()
+    )
     _merke(link_hash, ip_hash, richtig, jetzt)
     if not richtig and len(_fehlversuche(jetzt, email_hash=link_hash, ip_hash=ip_hash)) == 5:
         protokolliere("kundenlink_plz_gesperrt", objekt_typ="rechnung", objekt_id=link.rechnung_id)
+    endgueltig = False
+    # Der Zähler läuft über die ganze Lebenszeit des Links, auch über richtige Eingaben hinweg:
+    # Sonst bekäme, wer rät, nach jedem Besuch des echten Kunden wieder neue Versuche.
+    if not richtig:
+        # Zählt in der Datenbank hoch, damit gleichzeitige Versuche nicht verloren gehen
+        link.fehlversuche = Kundenlink.fehlversuche + 1
+        db.session.flush()
+        db.session.refresh(link)
+        if link.fehlversuche >= MAX_PLZ_FEHLER:
+            link.gesperrt_am = jetzt
+            endgueltig = True
+            protokolliere(
+                "kundenlink_plz_endgueltig_gesperrt",
+                objekt_typ="rechnung",
+                objekt_id=link.rechnung_id,
+                details={"fehlversuche": link.fehlversuche},
+            )
     db.session.commit()
+    if endgueltig:
+        _melde_sperre(link)
     return richtig
+
+
+def _melde_sperre(link: Kundenlink) -> None:
+    """Mail an das eigene Postfach: Jemand hat die PLZ zu einem Link durchprobiert."""
+    from app.services.mail import MailFehler, eingerichtet, sende
+
+    gewerbe = aktuelles_gewerbe()
+    if not (eingerichtet() and gewerbe and gewerbe.email):
+        return
+    nummer = link.rechnung.nummer
+    text = (
+        f"Zum Kundenlink von {nummer} wurde {MAX_PLZ_FEHLER}-mal eine falsche Postleitzahl "
+        "eingegeben. steuy hat den Link deshalb dauerhaft gesperrt.\n\n"
+        "War es dein Kunde, erzeugst du am Beleg unter „Kundenlink“ einen neuen Link und "
+        "schickst ihn noch einmal. Sonst musst du nichts tun.\n"
+    )
+    try:
+        sende(an=gewerbe.email, betreff=f"Kundenlink zu {nummer} gesperrt", text=text)
+    except MailFehler:
+        current_app.logger.warning("Meldung zur Linksperre %s nicht versendet", link.id)
 
 
 def merke_abruf(link: Kundenlink) -> None:
@@ -243,7 +294,11 @@ def kann_entscheiden(rechnung: Rechnung, heute: date | None = None) -> bool:
 
 def entscheide(link: Kundenlink, angenommen: bool, name: str, kommentar: str) -> None:
     """Der Kunde nimmt ein Angebot an oder lehnt es ab. Danach ist es nicht mehr änderbar."""
+    from app.services.rechnungen import sperre
+
+    # Zeile sperren: Bei zwei gleichzeitigen Klicks (annehmen und ablehnen) gewinnt genau einer
     angebot = link.rechnung
+    sperre(angebot)
     if not kann_entscheiden(angebot):
         raise PortalFehler("Dieses Angebot kann nicht mehr online angenommen werden.")
     name = " ".join((name or "").split())[:200]
@@ -267,6 +322,11 @@ def entscheide(link: Kundenlink, angenommen: bool, name: str, kommentar: str) ->
     _benachrichtige(angebot, link)
 
 
+def _zitat(text: str) -> str:
+    zeilen = [z.strip() for z in text.splitlines() if z.strip()]
+    return "\n".join(f"> {z}" for z in zeilen) or ">"
+
+
 def _benachrichtige(angebot: Rechnung, link: Kundenlink) -> None:
     """Kurze Mail an das eigene Postfach. Fehlt der Mailversand, steht es trotzdem im Beleg."""
     from app.services.mail import MailFehler, eingerichtet, sende
@@ -278,8 +338,11 @@ def _benachrichtige(angebot: Rechnung, link: Kundenlink) -> None:
     text = (
         f"{angebot.empfaenger_name or 'Dein Kunde'} hat das Angebot {angebot.nummer} "
         f"online {ergebnis}.\n\n"
-        f"Name: {link.entschieden_von or '–'}\n"
-        f"Nachricht: {link.kommentar or '–'}\n"
+        # Name und Nachricht hat der Kunde frei eingetippt. Als Zitat gekennzeichnet, damit
+        # nichts davon wie ein Hinweis von steuy aussieht (z. B. ein fremder Link).
+        "Vom Kunden eingegeben (nicht von steuy):\n"
+        f"{_zitat('Name: ' + (link.entschieden_von or '–'))}\n"
+        f"{_zitat('Nachricht: ' + (link.kommentar or '–'))}\n"
     )
     if angebot.status == "angenommen":
         text += "\nIn steuy kannst du daraus jetzt mit einem Klick die Rechnung erstellen.\n"

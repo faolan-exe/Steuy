@@ -32,7 +32,14 @@
     });
     let inhalt = {};
     try { inhalt = await antwort.json(); } catch (e) { /* keine JSON-Antwort */ }
-    if (!antwort.ok) throw new Error(inhalt.fehler || "Das hat nicht geklappt.");
+    if (!antwort.ok) {
+      // Vor heiklen Änderungen fragt steuy das Passwort noch einmal ab und nennt die Seite dafür
+      if (inhalt.bestaetigen) {
+        window.location.href = inhalt.bestaetigen;
+        return new Promise(function () {});
+      }
+      throw new Error(inhalt.fehler || "Das hat nicht geklappt.");
+    }
     return inhalt;
   }
 

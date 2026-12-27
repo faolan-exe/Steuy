@@ -35,6 +35,9 @@ Description=steuy aktualisieren (Anfrage aus den Einstellungen)
 
 [Service]
 Type=oneshot
+# Ein Update dauert auf kleinen Rechnern bis etwa eine halbe Stunde. Hängt es länger, endet
+# der Dienst, damit ein späteres Update wieder möglich ist.
+TimeoutStartSec=3h
 Environment=ZIEL=$ZIEL
 ExecStart=/bin/sh $ZIEL/scripts/update-ausfuehren.sh
 DIENST

@@ -16,6 +16,7 @@ from app.services.shop import (
 )
 from app.web.formulare import ShopFormular
 from app.web.rechte import braucht_recht
+from app.web.ziel import sicherer_pfad
 
 bp = Blueprint("shop", __name__)
 
@@ -73,7 +74,7 @@ def abrufen():
         flash(ergebnis.text())
         for meldung in ergebnis.fehler[:5]:
             flash(meldung)
-    return redirect(request.form.get("zurueck") or url_for("allgemein.pruefen"))
+    return redirect(sicherer_pfad(request.form.get("zurueck"), url_for("allgemein.pruefen")))
 
 
 def _eintrag(eintrag_id: int) -> ShopBestellung:

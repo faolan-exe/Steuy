@@ -639,3 +639,61 @@ def test_ohne_beleg_export_zahlungsdatum_und_hinweis(admin, session):
     assert ergebnis.vorjahr_ohne_datum == ["RE0042"]
     buchung = session.execute(select(Buchung)).scalar_one()
     assert f"{buchung.belegdatum:%d.%m.%Y}" == "08.01.2025" and buchung.beleg is None
+
+
+# ---------- Präparierte Archive ----------
+
+
+def test_viele_verweise_auf_dieselbe_pdf_teilen_sich_den_speicher():
+    """Ein Archiv darf nicht mit vielen Verweisen auf ein PDF den Speicher vervielfachen."""
+    vorlage = beleg("V1", "10.00")
+    docs = "".join(
+        f'<document guid="g{i}"><extension datafile="{vorlage["g"]}.xml" '
+        f'xsi:type="{vorlage["typ"]}"/><extension xsi:type="File" name="gross.pdf"/></document>'
+        for i in range(50)
+    )
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w") as z:
+        z.writestr("document.xml", DOC.format(docs=docs))
+        z.writestr(f"{vorlage['g']}.xml", vorlage["xml"])
+        z.writestr("gross.pdf", vorlage["pdf"])
+    eintraege, probleme = lies_archiv(puffer.getvalue())
+    assert len(eintraege) == 50 and not probleme
+    assert all(e.pdf is eintraege[0].pdf for e in eintraege)
+
+
+def test_archiv_mit_zu_vielen_dateien_wird_abgelehnt(monkeypatch):
+    from app.domain import datev_archiv
+
+    monkeypatch.setattr(datev_archiv, "MAX_DATEIEN", 3)
+    with pytest.raises(ArchivUngueltig, match="zu viele Dateien"):
+        lies_archiv(archiv(beleg("A1", "1.00"), beleg("A2", "2.00")))
+
+
+def test_nur_wenige_listen_aus_einem_zip(monkeypatch):
+    from app.services import archivimport
+
+    gelesen = []
+    monkeypatch.setattr(archivimport, "ist_zahlungsliste", lambda d: gelesen.append(d) or False)
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w") as z:
+        for i in range(archivimport.MAX_LISTEN_IM_ZIP + 30):
+            z.writestr(f"liste{i}.csv", "a;b\n1;2\n")
+    assert archivimport.zahlungslisten_im_zip(puffer.getvalue()) == []
+    assert len(gelesen) == archivimport.MAX_LISTEN_IM_ZIP
+
+
+def test_zwischenspeicher_behaelt_nur_wenige_vorschauen(app, angemeldet):
+    from pathlib import Path
+
+    from app.web import importieren
+
+    daten = archiv(beleg("Z1", "5.00"))
+    for _ in range(importieren.ZWISCHENSPEICHER_MAX + 3):
+        angemeldet.post(
+            "/import/archiv",
+            data={"dateien": (io.BytesIO(daten), "export.zip")},
+            content_type="multipart/form-data",
+        )
+    ordner = Path(app.config["ABLAGE_VERZEICHNIS"]).parent / "archiv-upload"
+    assert len([p for p in ordner.iterdir() if p.is_dir()]) <= importieren.ZWISCHENSPEICHER_MAX
