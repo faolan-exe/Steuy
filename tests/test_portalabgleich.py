@@ -41,7 +41,7 @@ from app.services import (
 )
 from app.services.geheimnis import verschluessele
 from app.services.mail import ausgang
-from app.services.rechnungen import finalisiere, neuer_entwurf
+from app.services.rechnungen import finalisiere, kopiere_beleg, neuer_entwurf
 from tests.test_angebote import HEUTE
 from tests.test_email import mail_eingerichtet  # noqa: F401
 from tests.test_rechnungen import auftritt, bank, kunde, speichern  # noqa: F401
@@ -988,6 +988,26 @@ def test_unterschrift_am_angebot_und_anfragen_seite(
     angemeldet.post(f"/angebote/anfragen/{anfrage.id}/erledigt")
     session.expire_all()
     assert session.get(Kundenanfrage, anfrage.id).status == "erledigt"
+
+
+def test_neue_angebote_verlangen_eine_unterschrift(app, admin, kunde, bank, verbunden, session):
+    angebot = neuer_entwurf(admin.id, "angebot")
+    assert angebot.unterschrift_verlangt is True
+    assert neuer_entwurf(admin.id).unterschrift_verlangt is False
+    # auch die Kopie eines Angebots, bei dem sie noch aus war
+    angebot.unterschrift_verlangt = False
+    session.commit()
+    assert kopiere_beleg(angebot, admin.id).unterschrift_verlangt is True
+
+
+def test_ohne_getrenntes_portal_keine_unterschrift(app, admin, kunde, bank, session):
+    """Die eingebauten Kundenseiten haben kein Unterschriftenfeld: Annehmen ginge dort nie."""
+    assert neuer_entwurf(admin.id, "angebot").unterschrift_verlangt is False
+
+
+def test_unterschrift_abschalten_im_editor(app, angemeldet, admin, kunde, bank, verbunden, session):
+    angebot = lege_angebot(app, angemeldet, admin, kunde, unterschrift=False)
+    assert session.get(Rechnung, angebot.id).unterschrift_verlangt is False
 
 
 def test_unterschrift_anfordern_nur_am_angebot(

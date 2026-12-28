@@ -56,7 +56,7 @@ Fragt das Portal nach der Postleitzahl (Einstellungen → Rechnungen), ist es di
 
 ## Unterschrift anfordern
 
-Im Angebot wählst du vor dem Festschreiben **Unterschrift anfordern**. Der Kunde unterschreibt dann beim Annehmen im Portal mit Finger, Stift oder Maus. Am Angebot siehst du danach die Unterschrift, den Namen, den Zeitpunkt und von welcher Adresse sie kam. Im Protokoll steht dazu die Prüfsumme des PDFs, das der Kunde vor sich hatte.
+Bei neuen Angeboten ist **Unterschrift anfordern** eingeschaltet. Brauchst du keine, schaltest du es im Angebot vor dem Festschreiben aus. Sonst unterschreibt der Kunde beim Annehmen im Portal mit Finger, Stift oder Maus. Am Angebot siehst du danach die Unterschrift, den Namen, den Zeitpunkt und von welcher Adresse sie kam. Im Protokoll steht dazu die Prüfsumme des PDFs, das der Kunde vor sich hatte.
 
 Die Annahme gilt nur für genau dieses Angebot. Meldet das Portal eine Annahme zu einem anderen Stand, übernimmt steuy sie nicht.
 

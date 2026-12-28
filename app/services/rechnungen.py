@@ -98,6 +98,8 @@ def neuer_entwurf(
     kontakt: Kontakt | None = None,
     ausgangsbeleg: bool = False,
 ) -> Rechnung:
+    from app.services.kundenportal import getrennt
+
     gewerbe = aktuelles_gewerbe()
     ist_rechnung = belegart == "rechnung"
     rechnung = Rechnung(
@@ -113,6 +115,9 @@ def neuer_entwurf(
         zahlungsziel_tage=gewerbe.zahlungsziel_tage,
         qr_ueberweisung=ist_rechnung and bool(gewerbe.iban),
         ausgangsbeleg=ist_rechnung and ausgangsbeleg,
+        # Von Anfang an eingeschaltet, abschalten lässt es sich im Editor. Nur mit dem
+        # getrennten Kundenportal: Die eingebauten Kundenseiten haben kein Unterschriftenfeld.
+        unterschrift_verlangt=belegart == "angebot" and getrennt(gewerbe),
     )
     if kontakt is not None:
         rechnung.kontakt_id = kontakt.id
