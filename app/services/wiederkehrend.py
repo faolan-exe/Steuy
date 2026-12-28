@@ -31,6 +31,7 @@ from app.services.rechnungen import (
     NichtFinalisierbar,
     Positionsdaten,
     finalisiere,
+    fuelle_entwurf,
     neuer_entwurf,
     speichere_entwurf,
 )
@@ -210,6 +211,51 @@ def speichere(
     einstellungen: Einstellungen,
     nutzer_id: int,
 ) -> None:
+    _uebernimm(vorlage, kopf, positionen, einstellungen)
+    protokolliere(
+        "wiederkehrend_geaendert",
+        nutzer_id=nutzer_id,
+        objekt_typ="wiederkehrende_rechnung",
+        objekt_id=vorlage.id,
+    )
+    db.session.commit()
+
+
+def vorschau_pdf(
+    vorlage: WiederkehrendeRechnung,
+    kopf: Kopfdaten,
+    positionen: list[Positionsdaten],
+    einstellungen: Einstellungen,
+    heute: date | None = None,
+) -> bytes:
+    """Die nächste Rechnung als PDF, so wie sie mit den Angaben im Editor entstünde.
+
+    Gespeichert wird nichts: Vorlage und Rechnung leben nur in dieser Transaktion."""
+    from app.services.pdf import rendere_rechnung
+
+    try:
+        _uebernimm(vorlage, kopf, positionen, einstellungen)
+        termin = vorlage.naechste_am
+        rechnungsdatum = max(termin, heute or date.today())
+        rechnung = Rechnung(belegart="rechnung", kontakt_id=vorlage.kontakt_id)
+        kopfdaten, zeilen = _rechnungsdaten(vorlage, termin, rechnungsdatum)
+        for feld, wert in vars(kopfdaten).items():
+            setattr(rechnung, feld, wert)
+        db.session.add(rechnung)
+        db.session.flush()
+        fuelle_entwurf(rechnung, kopfdaten, zeilen)
+        db.session.flush()
+        return rendere_rechnung(rechnung, entwurf=True)
+    finally:
+        db.session.rollback()
+
+
+def _uebernimm(
+    vorlage: WiederkehrendeRechnung,
+    kopf: Kopfdaten,
+    positionen: list[Positionsdaten],
+    einstellungen: Einstellungen,
+) -> None:
     pruefe_einstellungen(einstellungen)
     if kopf.kontakt_id and kopf.kontakt_id != vorlage.kontakt_id:
         from app.models import Kontakt
@@ -245,13 +291,6 @@ def speichere(
     vorlage.versand = einstellungen.versand
     vorlage.aktiv = einstellungen.aktiv
     _positionen_uebernehmen(vorlage, positionen)
-    protokolliere(
-        "wiederkehrend_geaendert",
-        nutzer_id=nutzer_id,
-        objekt_typ="wiederkehrende_rechnung",
-        objekt_id=vorlage.id,
-    )
-    db.session.commit()
 
 
 def setze_aktiv(vorlage: WiederkehrendeRechnung, aktiv: bool, nutzer_id: int) -> None:
@@ -311,16 +350,15 @@ def alle() -> list[WiederkehrendeRechnung]:
     )
 
 
-def _erzeuge(
-    vorlage: WiederkehrendeRechnung, termin: date, nutzer_id: int, heute: date
-) -> Rechnung:
-    """Rechnungsentwurf für den Abrechnungszeitraum ab `termin` anlegen und Termin weitersetzen."""
+def _rechnungsdaten(
+    vorlage: WiederkehrendeRechnung, termin: date, rechnungsdatum: date
+) -> tuple[Kopfdaten, list[Positionsdaten]]:
+    """Inhalt der Rechnung für den Zeitraum ab `termin`, Platzhalter sind ersetzt."""
     von, bis = zeitraum(termin, vorlage.intervall, vorlage.anker_tag)
 
     def text_(wert: str | None) -> str | None:
         return ersetze_platzhalter(wert, von, bis)
 
-    rechnung = neuer_entwurf(nutzer_id, "rechnung", kontakt=vorlage.kontakt)
     kopf = Kopfdaten(
         kontakt_id=vorlage.kontakt_id,
         empfaenger_name=vorlage.empfaenger_name,
@@ -329,7 +367,7 @@ def _erzeuge(
         empfaenger_plz=vorlage.empfaenger_plz,
         empfaenger_ort=vorlage.empfaenger_ort,
         empfaenger_land=vorlage.empfaenger_land,
-        rechnungsdatum=heute,
+        rechnungsdatum=rechnungsdatum,
         leistung_art="leistungszeitraum",
         leistung_von=von,
         leistung_bis=bis,
@@ -353,7 +391,16 @@ def _erzeuge(
         )
         for p in vorlage.positionen
     ]
-    speichere_entwurf(rechnung, kopf, positionen)
+    return kopf, positionen
+
+
+def _erzeuge(
+    vorlage: WiederkehrendeRechnung, termin: date, nutzer_id: int, heute: date
+) -> Rechnung:
+    """Rechnungsentwurf für den Abrechnungszeitraum ab `termin` anlegen und Termin weitersetzen."""
+    von, bis = zeitraum(termin, vorlage.intervall, vorlage.anker_tag)
+    rechnung = neuer_entwurf(nutzer_id, "rechnung", kontakt=vorlage.kontakt)
+    speichere_entwurf(rechnung, *_rechnungsdaten(vorlage, termin, heute))
     rechnung.wiederkehrend_id = vorlage.id
     vorlage.naechste_am = naechster_termin(termin, vorlage.intervall, vorlage.anker_tag)
     vorlage.erzeugt_anzahl += 1

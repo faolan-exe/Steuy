@@ -1,6 +1,7 @@
 {% extends "basis.html" %}
 {% from "teile.html" import kunde %}
 {% set nav_aktiv = "rechnungen" %}
+{% from "gruppen_teile.html" import gruppenleiste, kasten, kopfkasten with context %}
 {% block titel %}Wiederkehrende Rechnungen – steuy{% endblock %}
 {% block inhalt %}
 <div class="seitenkopf">
@@ -16,10 +17,11 @@
 {% if vorlagen %}
 <section class="karte">
   <table class="tabelle">
-    <thead><tr><th>Vorlage</th><th>Kunde</th><th>Rhythmus</th><th>Nächste Rechnung</th><th class="zahl">Betrag</th><th>Bisher</th><th>Status</th></tr></thead>
+    <thead><tr>{% if darf("entwuerfe") %}{{ kopfkasten() }}{% endif %}<th>Vorlage</th><th>Kunde</th><th>Rhythmus</th><th>Nächste Rechnung</th><th class="zahl">Betrag</th><th>Bisher</th><th>Status</th></tr></thead>
     <tbody>
     {% for v in vorlagen %}
     <tr>
+      {% if darf("entwuerfe") %}<td class="kastenspalte">{{ kasten("vorlage", v.id, v.name, ["pausieren" if v.aktiv and not v.beendet, "fortsetzen" if not v.aktiv and not v.beendet, "loeschen" if not v.erzeugt_anzahl]) }}</td>{% endif %}
       <td><a href="{{ url_for('wiederkehrend.bearbeiten', vorlage_id=v.id) }}">{{ v.name }}</a>{% if v.letzte_meldung %}<br><span class="hinweis warn">{{ v.letzte_meldung }}</span>{% endif %}</td>
       <td>{{ v.empfaenger_name or "–" }}</td>
       <td>{{ intervalle[v.intervall] }}</td>
@@ -39,6 +41,7 @@
     </tbody>
   </table>
 </section>
+{% if darf("entwuerfe") %}{{ gruppenleiste(["vorlage"]) }}{% endif %}
 {% else %}
 <section class="karte"><div class="karte-inhalt"><p>Noch keine wiederkehrende Rechnung. Lege eine Vorlage an oder öffne eine Rechnung und wähle „Wiederkehrend machen“.</p></div></section>
 {% endif %}

@@ -5,7 +5,7 @@ from sqlalchemy import String, cast, func, or_, select
 
 from app.domain.stammdaten import KUNDENNUMMER_START, LIEFERANTENNUMMER_START, naechste_nummer
 from app.extensions import db
-from app.models import Kontakt
+from app.models import Ansprechpartner, Kontakt, Kontaktweg
 from app.services.protokoll import protokolliere
 from app.services.suchnorm import enthaelt
 
@@ -17,8 +17,15 @@ def _bereinige(daten: dict) -> dict:
     for feld in Kontakt.FELDER:
         wert = daten.get(feld)
         wert = wert.strip() if isinstance(wert, str) else wert
-        sauber[feld] = wert or None
+        # 0 ist eine Angabe (Zahlungsziel: sofort), leerer Text keine
+        sauber[feld] = None if wert == "" else wert
     sauber["land"] = sauber["land"] or "Deutschland"
+    sauber["tags"] = list(sauber["tags"] or [])
+    sauber["liefer_land"] = (
+        (sauber["liefer_land"] or sauber["land"])
+        if any(sauber[f"liefer_{teil}"] for teil in ("name", "zusatz", "strasse", "plz", "ort"))
+        else None
+    )
     if sauber["email"]:
         sauber["email"] = sauber["email"].lower()
     # Nur die Namensfelder der gewählten Art behalten.
@@ -27,6 +34,45 @@ def _bereinige(daten: dict) -> dict:
     else:
         sauber["firmenname"] = None
     return sauber
+
+
+def _setze_liste(kontakt: Kontakt, name: str, klasse, zeilen: list[dict]) -> bool:
+    """Ansprechpartner oder Kontaktwege ersetzen. Gibt zurück, ob sich etwas geändert hat."""
+    neu = []
+    for zeile in zeilen:
+        werte = {
+            feld: (wert.strip() or None) if isinstance(wert := zeile.get(feld), str) else wert
+            for feld in klasse.FELDER
+        }
+        if werte.get("email"):
+            werte["email"] = werte["email"].lower()
+        neu.append(werte)
+    bisher = [{feld: getattr(x, feld) for feld in klasse.FELDER} for x in getattr(kontakt, name)]
+    if neu == bisher:
+        return False
+    setattr(kontakt, name, [klasse(position=nr, **w) for nr, w in enumerate(neu, start=1)])
+    return True
+
+
+def _setze_listen(kontakt: Kontakt, daten: dict) -> list[str]:
+    return [
+        name
+        for name, klasse in (("ansprechpartner", Ansprechpartner), ("kontaktwege", Kontaktweg))
+        if name in daten and _setze_liste(kontakt, name, klasse, daten[name])
+    ]
+
+
+def _setze_nummern(kontakt: Kontakt, daten: dict) -> list[str]:
+    """Selbst gewählte Nummern. Ohne Angabe bleibt die alte oder steuy vergibt die nächste."""
+    geaendert = []
+    for feld, passt in (
+        ("kundennummer", kontakt.ist_kunde),
+        ("lieferantennummer", kontakt.ist_lieferant),
+    ):
+        if passt and daten.get(feld) and daten[feld] != getattr(kontakt, feld):
+            setattr(kontakt, feld, daten[feld])
+            geaendert.append(feld)
+    return geaendert
 
 
 def _vergib_nummern(kontakt: Kontakt) -> None:
@@ -54,6 +100,8 @@ def lege_kontakt_an(daten: dict, nutzer_id: int) -> Kontakt:
         ist_lieferant=ist_lieferant,
         mahnsperre=bool(daten.get("mahnsperre")),
     )
+    _setze_nummern(kontakt, daten)
+    _setze_listen(kontakt, daten)
     _vergib_nummern(kontakt)
     db.session.add(kontakt)
     db.session.flush()
@@ -72,6 +120,7 @@ def aendere_kontakt(kontakt: Kontakt, daten: dict, nutzer_id: int) -> list[str]:
     geaendert = sorted(feld for feld, wert in neu.items() if getattr(kontakt, feld) != wert)
     for feld in geaendert:
         setattr(kontakt, feld, neu[feld])
+    geaendert = sorted(geaendert + _setze_nummern(kontakt, daten) + _setze_listen(kontakt, daten))
     if geaendert:
         _vergib_nummern(kontakt)
         protokolliere(
@@ -143,8 +192,33 @@ def gleichnamige_kontakte(name: str | None, ausser_id: int | None = None) -> lis
     ]
 
 
-def suche_kontakte(text: str, filter: str = "alle", archiv: bool = False) -> list[Kontakt]:
+def gib_tag(kontakt: Kontakt, tag: str, nutzer_id: int) -> bool:
+    """Einen Tag ergänzen. False, wenn der Kontakt ihn schon hat."""
+    if tag.casefold() in {t.casefold() for t in kontakt.tags}:
+        return False
+    kontakt.tags = [*kontakt.tags, tag]
+    protokolliere(
+        "kontakt_geaendert",
+        nutzer_id=nutzer_id,
+        objekt_typ="kontakt",
+        objekt_id=kontakt.id,
+        details={"felder": ["tags"]},
+    )
+    db.session.commit()
+    return True
+
+
+def alle_tags() -> list[str]:
+    werte = select(func.unnest(Kontakt.tags)).where(Kontakt.archiviert.is_(False)).distinct()
+    return sorted(db.session.execute(werte).scalars(), key=str.casefold)
+
+
+def suche_kontakte(
+    text: str, filter: str = "alle", archiv: bool = False, tag: str = ""
+) -> list[Kontakt]:
     abfrage = select(Kontakt).where(Kontakt.archiviert.is_(archiv))
+    if tag:
+        abfrage = abfrage.where(Kontakt.tags.contains([tag]))
     if filter == "kunden":
         abfrage = abfrage.where(Kontakt.ist_kunde)
     elif filter == "lieferanten":
@@ -165,6 +239,20 @@ def suche_kontakte(text: str, filter: str = "alle", archiv: bool = False) -> lis
                         Kontakt.email,
                     )
                 ),
+                Kontakt.ansprechpartner.any(
+                    or_(
+                        *(
+                            enthaelt(feld, text)
+                            for feld in (
+                                Ansprechpartner.vorname,
+                                Ansprechpartner.nachname,
+                                Ansprechpartner.email,
+                            )
+                        )
+                    )
+                ),
+                Kontakt.kontaktwege.any(enthaelt(Kontaktweg.wert, text)),
+                enthaelt(func.array_to_string(Kontakt.tags, " "), text),
                 cast(Kontakt.kundennummer, String).like(muster),
                 cast(Kontakt.lieferantennummer, String).like(muster),
             )

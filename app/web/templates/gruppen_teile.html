@@ -1,0 +1,60 @@
+{# Kästchen in Listen und die Leiste mit den Gruppenaktionen (app/web/gruppen.py, gruppen.js).
+   Die Kästchen gehören über form="gruppe" zur Leiste, in den Zeilen dürfen eigene Formulare stehen. #}
+{% macro kasten(typ, id, name, kann) -%}
+<label class="auswahlfeld"><input class="auswahlkasten" type="checkbox" form="gruppe" name="auswahl" value="{{ typ }}-{{ id }}" data-kann="{{ kann | select | join(' ') }}" autocomplete="off" aria-label="{{ name }} auswählen"></label>
+{%- endmacro %}
+
+{% macro kopfkasten() -%}
+<th class="kastenspalte"><label class="auswahlfeld"><input type="checkbox" data-alle-auswaehlen autocomplete="off" aria-label="Alle auswählen" title="Alle auswählen"></label></th>
+{%- endmacro %}
+
+{% macro rechnungskasten(r) -%}
+<td class="kastenspalte">{{ kasten("rechnung", r.id, r.titel ~ " " ~ r.anzeige_nummer, ["loeschen" if r.ist_entwurf and darf("entwuerfe"), "dateien" if r.pdf_sha256, "bezahlt" if r.ist_rechnung and r.status in ("offen", "teilbezahlt") and darf("zahlungen")]) }}</td>
+{%- endmacro %}
+
+{% macro buchungskasten(b) -%}
+<td class="kastenspalte">{{ kasten("buchung", b.id, b.belegnummer or b.partner or "Buchung", ["loeschen" if b.ist_entwurf and darf("belege"), "dateien" if b.beleg_id, "bezahlt" if b.zahlstatus in ("offen", "teilbezahlt") and darf("zahlungen")]) }}</td>
+{%- endmacro %}
+
+{# `typen`: welche Zeilen in der Liste stehen können. Die Aktionen mit Eingabefeldern stehen vorn:
+   Enter im Feld drückt immer den ersten Knopf des Formulars. #}
+{% macro gruppenleiste(typen, dateien=False) -%}
+<form class="gruppenleiste" id="gruppe" method="post" action="{{ url_for('gruppen.ausfuehren') }}" role="region" aria-label="Aktionen für die Auswahl">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="zurueck" value="{{ request.full_path }}" data-hierher>
+  <strong data-anzahl aria-live="polite">Auswahl</strong>
+  {% for name, a in gruppenaktionen(*typen) %}
+  {% if name == "bezahlt" %}
+  <details class="gruppenmenue" data-aktion="bezahlt">
+    <summary class="knopf">{{ a.knopf }}<span data-passend></span></summary>
+    <div class="gruppenfelder">
+      <label>Bezahlt am <input class="feld" type="date" name="bezahlt_am" value="{{ heute_iso }}"></label>
+      <label>Zahlungsart <select class="feld" name="zahlungsart">{% for wert, text in gruppen_zahlungsarten.items() %}<option value="{{ wert }}">{{ text }}</option>{% endfor %}</select></label>
+      <p class="hinweis">Erfasst bei jedem Beleg den ganzen offenen Betrag.</p>
+      <button class="knopf knopf-primaer" type="submit" name="aktion" value="bezahlt">Zahlungen erfassen</button>
+    </div>
+  </details>
+  {% elif name == "tag" %}
+  <details class="gruppenmenue" data-aktion="tag">
+    <summary class="knopf">{{ a.knopf }}<span data-passend></span></summary>
+    <div class="gruppenfelder">
+      <label>Tag <input class="feld" type="text" name="tag" maxlength="40" autocomplete="off" placeholder="z. B. Stammkunde"></label>
+      <button class="knopf knopf-primaer" type="submit" name="aktion" value="tag">Übernehmen</button>
+    </div>
+  </details>
+  {% else %}
+  <button class="knopf{% if name in ('loeschen', 'verwerfen') %} gefahr{% endif %}" type="submit" name="aktion" value="{{ name }}" data-aktion="{{ name }}"{% if a.frage %} data-bestaetigen="{{ a.frage }}" data-bestaetigen-knopf="{{ a.knopf }}"{% endif %}>{{ a.knopf }}<span data-passend></span></button>
+  {% endif %}
+  {% endfor %}
+  {% if dateien %}<button class="knopf" type="submit" formaction="{{ url_for('gruppen.dateien') }}" data-aktion="dateien">Dateien laden<span data-passend></span></button>{% endif %}
+  <button class="knopf knopf-text" type="button" data-auswahl-aufheben>Aufheben</button>
+</form>
+{%- endmacro %}
+
+{# Ein Knopf für genau einen Eintrag, z. B. „Löschen“ in der Vorschau neben der Liste #}
+{% macro einzelaktion(typ, id, aktion, knopf, frage, klasse="gefahr") -%}
+<form method="post" action="{{ url_for('gruppen.ausfuehren') }}"{% if frage %} data-bestaetigen="{{ frage }}" data-bestaetigen-knopf="{{ knopf }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="zurueck" value="{{ url_for('allgemein.start') }}" data-hierher><input type="hidden" name="auswahl" value="{{ typ }}-{{ id }}"><input type="hidden" name="aktion" value="{{ aktion }}">
+  <button class="knopf {{ klasse }}" type="submit">{{ knopf }}</button>
+</form>
+{%- endmacro %}

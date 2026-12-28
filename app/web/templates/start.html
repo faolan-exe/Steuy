@@ -33,6 +33,7 @@
 
 <div class="raster">
   <div class="spalte">
+    {% include "benachrichtigungen_teil.html" %}
     <section class="karte" aria-labelledby="aufgaben">
       <div class="karte-kopf">
         <h2 id="aufgaben"><a class="titellink" href="{{ url_for('allgemein.pruefen') }}">Zu prüfen</a>{{ hilfe("zu_pruefen") }}{% if offen.anzahl %}<span class="zaehler-badge">{{ offen.anzahl }}</span>{% endif %}</h2>
@@ -70,9 +71,10 @@
       </div>
       <div class="gruppe">
         <div class="gruppe-titel">Angebote</div>
+        {% if offen.angenommen %}<div class="zeile"><span class="offen-icon">{{ icon("beleg") }}</span><a href="{{ url_for('allgemein.pruefen') }}">{{ offen.angenommen | length }} angenommen, Rechnung fehlt noch</a></div>{% endif %}
         {% if offen.angebote %}
         <div class="zeile"><span class="offen-icon">{{ icon("beleg") }}</span><a href="{{ url_for('angebote.angebote', filter='offen') }}">{{ offen.angebote | length }} offene{{ "s" if offen.angebote | length == 1 }} Angebot{{ "e" if offen.angebote | length != 1 }}</a></div>
-        {% else %}
+        {% elif not offen.angenommen %}
         <div class="zeile"><span class="ok">{{ icon("haken") }}</span>Keine offenen Angebote</div>
         {% endif %}
       </div>
@@ -171,9 +173,10 @@
               <input class="feld" name="wert" id="ziel-wert" inputmode="decimal" placeholder=" " value="{{ ziel.eingabe if ziel else '' }}">
               <label class="feldlabel" for="ziel-wert">Zielwert (Anzahl oder Euro) für {{ uebersicht.jahr }}</label>
             </div>
-            <div class="formular-fuss">
-              {% if ziel %}<button class="knopf knopf-text" type="submit" name="aktion" value="entfernen">Ziel entfernen</button>{% endif %}
+            {# „Speichern“ steht im Quelltext zuerst: Enter löst den ersten Knopf aus #}
+            <div class="formular-fuss umgekehrt">
               <button class="knopf knopf-primaer" type="submit">Speichern</button>
+              {% if ziel %}<button class="knopf knopf-text" type="submit" name="aktion" value="entfernen">Ziel entfernen</button>{% endif %}
             </div>
           </form>
         </details>

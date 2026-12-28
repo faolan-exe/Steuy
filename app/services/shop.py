@@ -305,7 +305,8 @@ def freigeben(eintrag: ShopBestellung, nutzer_id: int) -> list[str]:
         meldungen.append(f"Rechnung {rechnung.nummer} erstellt.")
     if uebernehme_zahlung(eintrag, nutzer_id):
         meldungen.append("Zahlung aus dem Shop übernommen.")
-    if mail_eingerichtet() and rechnung.kontakt and rechnung.kontakt.email and not rechnung.versand:
+    empfaenger = rechnung.kontakt.beleg_email if rechnung.kontakt else None
+    if mail_eingerichtet() and empfaenger and not rechnung.versand:
         vorlage = vorschlag(rechnung)
         try:
             sende_beleg(

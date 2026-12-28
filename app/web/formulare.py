@@ -3,10 +3,14 @@ from datetime import date, timedelta
 
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField
+from sqlalchemy import select
 from wtforms import (
     BooleanField,
     DateField,
     EmailField,
+    FieldList,
+    Form,
+    FormField,
     IntegerField,
     PasswordField,
     RadioField,
@@ -33,6 +37,7 @@ from app.domain.passwort import MINDESTLAENGE, schwaches_passwort
 from app.domain.rollen import ROLLEN_NAMEN
 from app.domain.stammdaten import EINHEITEN
 from app.domain.zahlung import ZAHLUNGSARTEN
+from app.extensions import db
 
 PFLICHT = "Pflichtfeld"
 EMAIL = "Bitte eine gültige E-Mail-Adresse eingeben."
@@ -273,6 +278,87 @@ def pruefe_ust_idnr(form, feld):
         raise ValidationError("USt-IdNr. bitte mit Länderkürzel, z. B. DE123456789.")
 
 
+KONTAKTWEGE = [
+    ("email", "E-Mail"),
+    ("telefon", "Telefon"),
+    ("mobil", "Mobil"),
+    ("fax", "Fax"),
+    ("web", "Webseite"),
+    ("social", "Social Media"),
+]
+AUS = {"autocomplete": "off"}
+DEZIMAL = {"inputmode": "decimal"}
+NUMMER = "Bitte eine Zahl zwischen 1 und 99999999."
+
+
+class AnsprechpartnerFormular(Form):
+    """Eine Zeile unter „Ansprechpartner“. Ganz leere Zeilen zählen nicht."""
+
+    anrede = StringField("Anrede", [Optional(), Length(max=30)], render_kw=AUS)
+    vorname = StringField("Vorname", [Optional(), Length(max=100)], render_kw=AUS)
+    nachname = StringField("Nachname", [Optional(), Length(max=100)], render_kw=AUS)
+    funktion = StringField("Funktion oder Abteilung", [Optional(), Length(max=100)], render_kw=AUS)
+    email = EmailField(
+        "E-Mail",
+        [Optional(), Email(EMAIL), Length(max=254)],
+        filters=OHNE_LEERZEICHEN,
+        render_kw=AUS,
+    )
+    telefon = StringField("Telefon", [Optional(), Length(max=50)], render_kw=AUS)
+    auf_beleg = BooleanField("Name auf Belegen in der Anschrift")
+    belege_per_mail = BooleanField("Bekommt Belege per E-Mail")
+
+    TEXTE = ("anrede", "vorname", "nachname", "funktion", "email", "telefon")
+
+    @property
+    def leer(self) -> bool:
+        return not any((self[name].data or "").strip() for name in self.TEXTE)
+
+    def validate(self, extra_validators=None):
+        if self.leer:
+            return True
+        gueltig = super().validate(extra_validators)
+        if not any((self[n].data or "").strip() for n in ("vorname", "nachname", "funktion")):
+            self.nachname.errors = ["Bitte Name oder Funktion angeben."]
+            gueltig = False
+        if self.belege_per_mail.data and not self.email.data:
+            self.email.errors = ["Für Belege per E-Mail fehlt die Adresse."]
+            gueltig = False
+        return gueltig
+
+
+class KontaktwegFormular(Form):
+    """Eine Zeile unter „Weitere Kontaktwege“."""
+
+    art = AuswahlFeld("Art", choices=KONTAKTWEGE, default="email")
+    wert = StringField("Adresse oder Nummer", [Optional(), Length(max=300)], render_kw=AUS)
+    bezeichnung = StringField("Bezeichnung (optional)", [Optional(), Length(max=50)], render_kw=AUS)
+
+    @property
+    def leer(self) -> bool:
+        return not (self.wert.data or "").strip()
+
+    def validate_wert(self, feld):
+        text = (feld.data or "").strip()
+        if self.art.data == "email" and text:
+            Email(EMAIL)(self, feld)
+        elif self.art.data == "web" and text and not re.match(r"https?://", text, re.I):
+            # Nur Webadressen werden später anklickbar, nie andere Schemata
+            if ":" in text.split("/")[0] or " " in text:
+                raise ValidationError("Bitte eine Webadresse angeben, z. B. www.beispiel.de.")
+            text = f"https://{text}"
+        feld.data = text
+
+
+def _prozentwert(form, feld):
+    from app.domain.rechnung import RabattFehler, rabatt_zu_basispunkten
+
+    try:
+        rabatt_zu_basispunkten(feld.data)
+    except RabattFehler as fehler:
+        raise ValidationError("Bitte eine Zahl zwischen 0 und 100, z. B. 2 oder 2,5.") from fehler
+
+
 class KontaktFormular(FlaskForm):
     art = RadioField("Art", choices=[("firma", "Firma"), ("person", "Person")], default="firma")
     firmenname = StringField("Firmenname", [Length(max=200)])
@@ -307,6 +393,197 @@ class KontaktFormular(FlaskForm):
     )
     notiz = TextAreaField("Notiz (intern)", [Optional()])
     mahnsperre = BooleanField("Mahnsperre: Diesen Kontakt nie mahnen")
+    kundennummer = IntegerField("Kunden-Nr.", [Optional(), NumberRange(1, 99_999_999, NUMMER)])
+    lieferantennummer = IntegerField(
+        "Lieferanten-Nr.", [Optional(), NumberRange(1, 99_999_999, NUMMER)]
+    )
+    kundennummer_extern = StringField(
+        "Deine Kundennummer dort", [Optional(), Length(max=50)], description="kontakt"
+    )
+    ansprechpartner = FieldList(FormField(AnsprechpartnerFormular), min_entries=1, max_entries=50)
+    kontaktwege = FieldList(FormField(KontaktwegFormular), min_entries=1, max_entries=50)
+    liefer_name = StringField("Name (falls abweichend)", [Optional(), Length(max=200)])
+    liefer_zusatz = StringField("Adresszusatz", [Optional(), Length(max=200)])
+    liefer_strasse = StringField("Straße und Hausnummer", [Optional(), Length(max=200)])
+    liefer_plz = StringField("PLZ", [Optional(), Length(max=10)])
+    liefer_ort = StringField("Ort", [Optional(), Length(max=100)])
+    liefer_land = StringField("Land", [Optional(), Length(max=100)])
+    rabatt = StringField(
+        "Rabatt in %", [Optional(), _prozentwert], description="kontakt", render_kw=DEZIMAL
+    )
+    zahlungsziel_tage = IntegerField(
+        "Zahlungsziel in Tagen",
+        [Optional(), NumberRange(0, 365, "Bitte Tage zwischen 0 und 365 angeben.")],
+        description="kontakt",
+    )
+    skonto_prozent = StringField("Skonto in %", [Optional(), _prozentwert], render_kw=DEZIMAL)
+    skonto_tage = IntegerField(
+        "Skonto bei Zahlung innerhalb von … Tagen",
+        [Optional(), NumberRange(1, 365, "Bitte Tage zwischen 1 und 365 angeben.")],
+    )
+    lieferbedingung = StringField(
+        "Lieferbedingungen", [Optional(), Length(max=300)], description="kontakt"
+    )
+    kontoinhaber = StringField("Kontoinhaber", [Optional(), Length(max=200)])
+    iban = StringField("IBAN", [Optional(), Length(max=42)])
+    bic = StringField(
+        "BIC",
+        [Optional(), Regexp(r"^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$", message="8 oder 11 Zeichen.")],
+        filters=OHNE_LEERZEICHEN,
+    )
+    gln = StringField("GLN", [Optional(), Length(max=20)], description="kontakt")
+    tag_liste = StringField("Tags", [Optional(), Length(max=500)], description="kontakt")
+
+    # Bereiche hinter „+ …“ und die Felder darin (kontakt_teile.html)
+    BEREICHE = {
+        "ansprechpartner": ("ansprechpartner",),
+        "kontaktwege": ("kontaktwege",),
+        "lieferadresse": (
+            "liefer_name",
+            "liefer_zusatz",
+            "liefer_strasse",
+            "liefer_plz",
+            "liefer_ort",
+            "liefer_land",
+        ),
+        "steuer": ("steuernummer", "ust_idnr"),
+        "erechnung": ("leitweg_id", "gln"),
+        "konditionen": (
+            "rabatt",
+            "zahlungsziel_tage",
+            "skonto_prozent",
+            "skonto_tage",
+            "lieferbedingung",
+        ),
+        "bank": ("kontoinhaber", "iban", "bic"),
+        "tags": ("tag_liste",),
+        "notiz": ("notiz",),
+    }
+
+    @classmethod
+    def fuer(cls, kontakt, **werte):
+        """Formular zum Bearbeiten, mit den gespeicherten Werten vorbelegt."""
+        from app.domain.skonto import prozent_text
+
+        formular = cls(
+            obj=kontakt,
+            rabatt=prozent_text(kontakt.rabatt_bp) if kontakt.rabatt_bp else "",
+            skonto_prozent=prozent_text(kontakt.skonto_bp) if kontakt.skonto_bp else "",
+            tag_liste=", ".join(kontakt.tags),
+            **werte,
+        )
+        formular.kontakt = kontakt
+        return formular
+
+    kontakt = None
+
+    def leere_zeile(self, name: str) -> Form:
+        """Vorlage für eine neue Zeile, den Zähler __I__ ersetzt kontaktformular.js."""
+        klasse = {"ansprechpartner": AnsprechpartnerFormular, "kontaktwege": KontaktwegFormular}
+        return klasse[name](formdata=None, prefix=f"{name}-__I__-")
+
+    def offen(self, bereich: str) -> bool:
+        """Bereich aufgeklappt zeigen: Es steht etwas darin, oder es ist etwas falsch."""
+        for name in self.BEREICHE[bereich]:
+            feld = self[name]
+            if feld.errors:
+                return True
+            if isinstance(feld, FieldList):
+                if any(not zeile.form.leer for zeile in feld):
+                    return True
+            elif feld.data not in (None, ""):
+                return True
+        return False
+
+    @property
+    def daten(self) -> dict:
+        """Eingaben in der Form, die lege_kontakt_an() und aendere_kontakt() erwarten."""
+        from app.domain.rechnung import rabatt_zu_basispunkten
+
+        daten = dict(self.data)
+        for name in ("ansprechpartner", "kontaktwege"):
+            daten[name] = [zeile.form.data for zeile in self[name] if not zeile.form.leer]
+        daten["rabatt_bp"] = rabatt_zu_basispunkten(daten.pop("rabatt")) or None
+        daten["skonto_bp"] = rabatt_zu_basispunkten(daten.pop("skonto_prozent")) or None
+        tags: dict[str, str] = {}
+        for tag in (daten.pop("tag_liste") or "").split(","):
+            tag = " ".join(tag.split())
+            if tag:
+                tags.setdefault(tag.casefold(), tag)
+        daten["tags"] = list(tags.values())
+        return daten
+
+    def _nummer_frei(self, feld):
+        from app.models import Kontakt
+
+        bisher = getattr(self.kontakt, feld.name) if self.kontakt else None
+        if feld.data is None or feld.data == bisher:
+            return
+        if self.kontakt and feld.name == "kundennummer" and self.kontakt.portal_konto_seit:
+            raise ValidationError(
+                "Der Kunde hat ein Kundenkonto im Portal, die Nummer bleibt deshalb fest."
+            )
+        vergeben = db.session.execute(
+            select(Kontakt).where(getattr(Kontakt, feld.name) == feld.data)
+        ).scalar_one_or_none()
+        if vergeben:
+            raise ValidationError(f"Die Nummer hat schon {vergeben.name}.")
+
+    def validate_kundennummer(self, feld):
+        self._nummer_frei(feld)
+
+    def validate_lieferantennummer(self, feld):
+        self._nummer_frei(feld)
+
+    def validate_iban(self, feld):
+        from app.domain.iban import IbanFehler, pruefe_iban
+
+        try:
+            feld.data = pruefe_iban(feld.data)
+        except IbanFehler as fehler:
+            raise ValidationError(str(fehler)) from fehler
+
+    def validate_bic(self, feld):
+        feld.data = feld.data.upper()
+
+    def validate_gln(self, feld):
+        from app.domain.gln import GlnFehler, pruefe_gln
+
+        try:
+            feld.data = pruefe_gln(feld.data)
+        except GlnFehler as fehler:
+            raise ValidationError(str(fehler)) from fehler
+
+    def validate_tag_liste(self, feld):
+        if any(len(" ".join(tag.split())) > 40 for tag in feld.data.split(",")):
+            raise ValidationError("Ein Tag hat höchstens 40 Zeichen. Mehrere mit Komma trennen.")
+
+    def validate_ansprechpartner(self, feld):
+        if sum(1 for z in feld if not z.form.leer and z.form.belege_per_mail.data) > 1:
+            raise ValidationError("Die Belege per E-Mail kann nur ein Ansprechpartner bekommen.")
+
+    def validate(self, extra_validators=None):
+        gueltig = super().validate(extra_validators)
+        if self.skonto_prozent and not (self.skonto_prozent.errors or self.skonto_tage.errors):
+            gueltig = self._pruefe_skonto() and gueltig
+        return gueltig
+
+    def _pruefe_skonto(self) -> bool:
+        from app.domain.rechnung import rabatt_zu_basispunkten
+        from app.domain.skonto import SkontoUngueltig, pruefe_skonto
+        from app.services.einrichtung import aktuelles_gewerbe
+
+        ziel = self.zahlungsziel_tage.data
+        if ziel is None:
+            ziel = aktuelles_gewerbe().zahlungsziel_tage
+        try:
+            pruefe_skonto(
+                rabatt_zu_basispunkten(self.skonto_prozent.data), self.skonto_tage.data, ziel
+            )
+        except SkontoUngueltig as fehler:
+            self[fehler.feld].errors = [str(fehler)]
+            return False
+        return True
 
     def validate_firmenname(self, feld):
         if self.art.data == "firma" and not (feld.data or "").strip():
@@ -346,6 +623,16 @@ class KontaktFormular(FlaskForm):
             "land",
             "email",
             "telefon",
+            "liefer_name",
+            "liefer_zusatz",
+            "liefer_strasse",
+            "liefer_plz",
+            "liefer_ort",
+            "liefer_land",
+            "kontoinhaber",
+            "iban",
+            "bic",
+            "tag_liste",
         ):
             feld = getattr(self, name, None)
             if feld is not None:
@@ -357,6 +644,11 @@ class KontaktSchnellFormular(KontaktFormular):
 
     art = typ = anrede = adresszusatz = land = leitweg_id = None
     steuernummer = ust_idnr = mahnsperre = None
+    kundennummer = lieferantennummer = kundennummer_extern = None
+    ansprechpartner = kontaktwege = gln = tag_liste = None
+    liefer_name = liefer_zusatz = liefer_strasse = liefer_plz = liefer_ort = liefer_land = None
+    rabatt = zahlungsziel_tage = skonto_prozent = skonto_tage = lieferbedingung = None
+    kontoinhaber = iban = bic = None
 
     def __init__(self, kontakt):
         self.kontakt = kontakt
@@ -374,6 +666,12 @@ class KontaktSchnellFormular(KontaktFormular):
         deutsch = self.kontakt.land == "Deutschland"
         if deutsch and feld.data and not re.fullmatch(r"\d{5}", feld.data.strip()):
             raise ValidationError("Bitte fünfstellige Postleitzahl.")
+
+
+class KundeFensterFormular(KontaktFormular):
+    """Neuer Kunde aus einem Beleg heraus. Den Typ und die Mahnsperre gibt es nur am Kontakt."""
+
+    typ = mahnsperre = kundennummer = lieferantennummer = kundennummer_extern = None
 
 
 class ArtikelFormular(FlaskForm):

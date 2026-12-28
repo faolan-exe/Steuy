@@ -1,5 +1,7 @@
+{% from "gruppen_teile.html" import kasten with context %}
 {% for a in artikelliste %}
 <tr data-vorschau="{{ url_for('artikel.vorschau_spalte', artikel_id=a.id) }}">
+  {% if darf("stammdaten") %}<td class="kastenspalte">{{ kasten("artikel", a.id, a.bezeichnung, ["wiederherstellen" if a.archiviert else "archivieren"]) }}</td>{% endif %}
   <td>
     {% if darf("stammdaten") %}<a class="zeilenlink" href="{{ url_for('artikel.bearbeiten', artikel_id=a.id) }}">{{ a.bezeichnung }}</a>{% else %}{{ a.bezeichnung }}{% endif %}
     {% if a.artikelnummer %}<div class="hinweis">{{ a.artikelnummer }}</div>{% endif %}
@@ -9,5 +11,5 @@
   <td class="rechts betrag">{{ a.preis_cent | euro }}</td>
 </tr>
 {% else %}
-<tr><td colspan="4" class="leer">{{ "Keine Treffer." if suche else "Noch keine Artikel." }}</td></tr>
+<tr><td colspan="5" class="leer">{{ "Keine Treffer." if suche else "Noch keine Artikel." }}</td></tr>
 {% endfor %}

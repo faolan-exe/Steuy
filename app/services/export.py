@@ -13,9 +13,19 @@ from sqlalchemy import extract, inspect, or_, select
 from app.domain.datev import Kopf, buchungsstapel, pruefe_kopf
 from app.domain.datev import Posten as DatevPosten
 from app.domain.geld import cent_zu_euro
+from app.domain.skonto import prozent_text
 from app.domain.zahlung import ZAHLUNGSARTEN
 from app.extensions import db
-from app.models import Artikel, Beleg, Buchung, Kontakt, Rechnung, Zahlung
+from app.models import (
+    Ansprechpartner,
+    Artikel,
+    Beleg,
+    Buchung,
+    Kontakt,
+    Kontaktweg,
+    Rechnung,
+    Zahlung,
+)
 from app.services import ablage
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.euer import berechne
@@ -27,6 +37,8 @@ TABELLEN = (
     "gewerbe",
     "nutzer",
     "kontakt",
+    "ansprechpartner",
+    "kontaktweg",
     "artikel",
     "kategorie",
     "rechnung",
@@ -46,6 +58,8 @@ TABELLEN = (
     "shop_bestellung",
     "euer_zeile",
     "euer_zuordnung",
+    "benachrichtigung",
+    "benachrichtigung_gelesen",
     "nummernkreis",
     "protokoll",
 )
@@ -452,6 +466,20 @@ def _kontakte_csv(lieferanten: bool) -> bytes:
             "USt-IdNr.",
             "Notiz",
             "Archiviert",
+            "Leitweg-ID",
+            "GLN",
+            "Tags",
+            "Eigene Kundennummer dort",
+            "Kontoinhaber",
+            "IBAN",
+            "BIC",
+            "Rabatt %",
+            "Zahlungsziel Tage",
+            "Skonto %",
+            "Skonto Tage",
+            "Lieferbedingungen",
+            "Lieferadresse",
+            "Weitere Kontaktwege",
         ]
     ]
     for k in kontakte:
@@ -473,6 +501,69 @@ def _kontakte_csv(lieferanten: bool) -> bytes:
                 k.ust_idnr or "",
                 k.notiz or "",
                 _ja(k.archiviert),
+                k.leitweg_id or "",
+                k.gln or "",
+                ", ".join(k.tags),
+                k.kundennummer_extern or "",
+                k.kontoinhaber or "",
+                k.iban or "",
+                k.bic or "",
+                prozent_text(k.rabatt_bp) if k.rabatt_bp else "",
+                "" if k.zahlungsziel_tage is None else k.zahlungsziel_tage,
+                prozent_text(k.skonto_bp) if k.skonto_bp else "",
+                k.skonto_tage or "",
+                k.lieferbedingung or "",
+                ", ".join(
+                    t
+                    for t in (
+                        k.liefer_name,
+                        k.liefer_zusatz,
+                        k.liefer_strasse,
+                        " ".join(filter(None, [k.liefer_plz, k.liefer_ort])),
+                        k.liefer_land,
+                    )
+                    if t
+                ),
+                "; ".join(
+                    " ".join(filter(None, [w.bezeichnung or Kontaktweg.ARTEN[w.art], w.wert]))
+                    for w in k.kontaktwege
+                ),
+            ]
+        )
+    return _csv(zeilen)
+
+
+def _ansprechpartner_csv() -> bytes:
+    zeilen = [
+        [
+            "Kundennummer",
+            "Lieferantennummer",
+            "Firma",
+            "Anrede",
+            "Vorname",
+            "Nachname",
+            "Funktion",
+            "E-Mail",
+            "Telefon",
+        ]
+    ]
+    abfrage = (
+        select(Kontakt, Ansprechpartner)
+        .join(Ansprechpartner, Ansprechpartner.kontakt_id == Kontakt.id)
+        .order_by(Kontakt.id, Ansprechpartner.position)
+    )
+    for k, a in db.session.execute(abfrage):
+        zeilen.append(
+            [
+                k.kundennummer or "",
+                k.lieferantennummer or "",
+                k.name,
+                a.anrede or "",
+                a.vorname or "",
+                a.nachname or "",
+                a.funktion or "",
+                a.email or "",
+                a.telefon or "",
             ]
         )
     return _csv(zeilen)
@@ -526,6 +617,7 @@ def wechsel_zip(
             zip_.writestr(f"DATEV/EXTF_Buchungsstapel_{jahr}.csv", buchungsstapel(kopf, posten))
         zip_.writestr("Stammdaten/Kunden.csv", _kontakte_csv(lieferanten=False))
         zip_.writestr("Stammdaten/Lieferanten.csv", _kontakte_csv(lieferanten=True))
+        zip_.writestr("Stammdaten/Ansprechpartner.csv", _ansprechpartner_csv())
         zip_.writestr("Stammdaten/Artikel.csv", _artikel_csv())
         zip_.writestr(
             "LIESMICH.txt",
@@ -535,8 +627,8 @@ def wechsel_zip(
             "Zahlung ist eine Buchung, Bank bzw. Kasse gegen Erlös- oder Aufwandskonto.\n"
             "Die Konten sind Vorschläge und müssen vor dem Import geprüft werden.\n"
             "Lexware Office, sevDesk und andere Programme lesen dieses Format ebenfalls ein.\n\n"
-            "Stammdaten/: Kunden, Lieferanten und Artikel als CSV (UTF-8, Semikolon). Beim "
-            "Import die Spalten im Importdialog der neuen Software zuordnen.\n\n"
+            "Stammdaten/: Kunden, Lieferanten, Ansprechpartner und Artikel als CSV (UTF-8, "
+            "Semikolon). Beim Import die Spalten im Importdialog der neuen Software zuordnen.\n\n"
             "Rechnungs-PDFs und Belege enthält der Export für die Steuerberatung (je Jahr).\n",
         )
     protokolliere(

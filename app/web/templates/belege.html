@@ -1,6 +1,7 @@
 {% extends "basis.html" %}
 {% from "icons.html" import icon %}
 {% from "liste_teile.html" import suchleiste, vorschauspalte %}
+{% from "gruppen_teile.html" import gruppenleiste with context %}
 {% block titel %}Belege – steuy{% endblock %}
 {% block inhalt_klasse %}listenseite{% endblock %}
 {% block inhalt %}
@@ -54,6 +55,7 @@
 <section class="karte" id="liste">
   {% include "belege_tabelle.html" %}
 </section>
+{{ gruppenleiste(["beleg"] if filter in ("pruefen", "verworfen") else ["rechnung", "buchung"] if filter == "alle" else ["buchung"], dateien=True) }}
   </div>
   </div>
   {{ vorschauspalte() }}

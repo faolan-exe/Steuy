@@ -245,6 +245,9 @@ def vorschau_spalte(rechnung_id: int):
             "ziel": ziel,
             "ziel_name": "Bearbeiten" if bearbeiten else "Öffnen",
             "aktionen": aktionen,
+            "entfernen": ("rechnung", r.id, "loeschen", "Löschen", "Entwurf endgültig löschen?")
+            if bearbeiten
+            else None,
             "bild": url_for("rechnungen.bild", rechnung_id=r.id),
             "datei": url_for("rechnungen.pdf_anzeigen", rechnung_id=r.id),
             "angaben": [
@@ -552,7 +555,7 @@ def vorschau(rechnung_id: int):
         fehler=finalisierungsfehler(rechnung, aktuelles_gewerbe()),
         hinweise=pruefhinweise(rechnung, aktuelles_gewerbe()),
         reverse_charge=reverse_charge_vorschlag(rechnung),
-        mail_bereit=mail_eingerichtet() and bool(rechnung.kontakt and rechnung.kontakt.email),
+        mail_bereit=mail_eingerichtet() and bool(rechnung.kontakt and rechnung.kontakt.beleg_email),
         zahlungsarten=ZAHLUNGSARTEN,
     )
 
@@ -942,6 +945,7 @@ def _senden(rechnung: Rechnung, mahnung: Mahnung | None):
         r=rechnung,
         mahnung=mahnung,
         anhang=dateiname(rechnung, mahnung),
+        adressen=rechnung.kontakt.mailadressen if rechnung.kontakt else [],
     ), (422 if formular.errors else 200)
 
 

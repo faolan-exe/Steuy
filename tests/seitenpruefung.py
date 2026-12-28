@@ -87,6 +87,13 @@ class _Leser(HTMLParser):
             self._in_template -= 1
 
 
+def _einzelfelder(feld):
+    """Listen und Teilformulare in ihre Eingabefelder zerlegen (Ansprechpartner eines Kontakts)."""
+    if feld.type in ("FieldList", "FormField"):
+        return [f for teil in feld for f in _einzelfelder(teil)]
+    return [feld]
+
+
 def pruefe_html(html: str, formulare=()) -> list[str]:
     """Alle Funde einer Seite als Text (leer = in Ordnung)."""
     funde = []
@@ -108,7 +115,12 @@ def pruefe_html(html: str, formulare=()) -> list[str]:
     funde += [f"ID doppelt: {i} ({n}×)" for i, n in leser.ids.items() if n > 1]
     funde += [f"Label ohne Feld: for={f}" for f in leser.label_fuer if f not in leser.ids]
     for formular in formulare:
-        felder = [f for f in formular if f.type != "CSRFTokenField" and f.name != "csrf_token"]
+        felder = [
+            f
+            for feld in formular
+            for f in _einzelfelder(feld)
+            if f.type != "CSRFTokenField" and f.name != "csrf_token"
+        ]
         # Ein Formular, von dem gar nichts auf der Seite steht, wird bewusst nicht gezeigt
         if not any(f.name in leser.namen for f in felder):
             continue

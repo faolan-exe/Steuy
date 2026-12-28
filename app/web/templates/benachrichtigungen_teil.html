@@ -1,0 +1,50 @@
+{# Liste der Benachrichtigungen, auf dem Dashboard und auf der eigenen Seite. Nach dem Abhaken
+   tauscht HTMX genau dieses Stück aus, ohne JavaScript lädt die Seite neu. #}
+{% from "icons.html" import icon %}
+{% from "gruppen_teile.html" import kasten with context %}
+{% macro _verborgen() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="ansicht" value="{{ ansicht }}"><input type="hidden" name="seite" value="{{ seite }}">{% endmacro %}
+<section class="karte postfach" id="postfach" aria-labelledby="postfach-titel" tabindex="-1">
+  <div class="karte-kopf">
+    <h2 id="postfach-titel">{% if ansicht == "dashboard" %}<a class="titellink" href="{{ url_for('benachrichtigungen.seite') }}">Benachrichtigungen</a>{% else %}{{ "Alle" if ansicht == "alle" else "Neu" }}{% endif %}{{ hilfe("benachrichtigungen") }}{% if postfach.neu %}<span class="zaehler-badge" title="{{ postfach.neu }} neu">{{ postfach.neu }}</span>{% endif %}</h2>
+    {% if postfach.neu %}
+    <form method="post" action="{{ url_for('benachrichtigungen.alle_gelesen') }}" hx-post="{{ url_for('benachrichtigungen.alle_gelesen') }}" hx-target="#postfach" hx-swap="outerHTML">
+      {{ _verborgen() }}<input type="hidden" name="bis_id" value="{{ postfach.bis_id }}">
+      <button class="knopf knopf-text" type="submit">Alle als gelesen markieren</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if postfach.eintraege %}
+  <ul class="postfachliste">
+    {% for e in postfach.eintraege %}
+    {% set m = e.meldung %}
+    <li class="postfachzeile{% if e.neu %} neu{% endif %}">
+      {% if ansicht != "dashboard" %}{{ kasten("meldung", m.id, m.titel, ["gelesen" if e.neu else "ungelesen"]) }}{% endif %}
+      <span class="postfachsymbol farbe-{{ e.farbe }}">{{ icon(e.symbol) }}</span>
+      <div class="postfachtext">
+        <a class="zeilenlink" href="{{ url_for('benachrichtigungen.oeffnen', meldung_id=m.id) }}">{{ m.titel }}</a>
+        <span class="hinweis">{{ [m.kunde, m.erstellt_am | datum_zeit] | select | join(" · ") }}</span>
+        {% if m.nachricht %}<q class="postfachzitat">{{ m.nachricht }}</q>{% endif %}
+      </div>
+      <form method="post" action="{{ url_for('benachrichtigungen.gelesen', meldung_id=m.id) }}" hx-post="{{ url_for('benachrichtigungen.gelesen', meldung_id=m.id) }}" hx-target="#postfach" hx-swap="outerHTML">
+        {{ _verborgen() }}
+        {% if e.neu %}<button class="knopf knopf-text" type="submit" title="Als gelesen markieren" aria-label="{{ m.titel }}: als gelesen markieren">Gelesen</button>
+        {% else %}<input type="hidden" name="neu" value="1"><button class="knopf knopf-text leise" type="submit" title="Wieder als neu markieren" aria-label="{{ m.titel }}: als ungelesen markieren">Ungelesen</button>{% endif %}
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="karte-inhalt"><p class="leer">{{ "Noch keine Benachrichtigungen." if ansicht == "alle" else "Nichts Neues." }}</p></div>
+  {% endif %}
+  {% if ansicht == "dashboard" %}
+  <div class="karte-fuss">
+    <a class="knopf knopf-text" href="{{ url_for('benachrichtigungen.seite', ansicht=None if postfach.weitere else 'alle') }}">{{ (postfach.neu ~ " neue ansehen") if postfach.weitere else "Alle ansehen" }}</a>
+  </div>
+  {% elif seite > 1 or postfach.weitere %}
+  <div class="karte-fuss">
+    {% if seite > 1 %}<a class="knopf knopf-text" href="{{ url_for('benachrichtigungen.seite', ansicht=ansicht, seite=seite - 1) }}">Neuere</a>{% endif %}
+    {% if postfach.weitere %}<a class="knopf knopf-text" href="{{ url_for('benachrichtigungen.seite', ansicht=ansicht, seite=seite + 1) }}">Ältere</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% if request.headers.get("HX-Request") %}{% from "teile.html" import glocke %}{{ glocke(postfach.neu, tauschen=True) }}{% endif %}

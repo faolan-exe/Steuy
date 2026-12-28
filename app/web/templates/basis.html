@@ -1,4 +1,5 @@
 {% from "icons.html" import icon %}
+{% from "teile.html" import glocke %}
 <!doctype html>
 <html lang="de"{% if current_user.is_authenticated and current_user.farbschema != "auto" %} data-farbschema="{{ current_user.farbschema }}"{% endif %}>
 <head>
@@ -15,6 +16,9 @@
   <script src="{{ url_for('static', filename='js/auswahl.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/plz.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/vorschau.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/kundenfenster.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/kontaktformular.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/gruppen.js') }}" defer></script>
 </head>
 <body>
   <a class="sprunglink" href="#inhalt">Zum Inhalt springen</a>
@@ -41,6 +45,7 @@
         <button class="leiste-knopf" type="submit" title="Hell oder dunkel umschalten" aria-label="Hell oder dunkel umschalten"><span class="nur-hell">{{ icon("mond") }}</span><span class="nur-dunkel">{{ icon("sonne") }}</span></button>
       </form>
       {% endif %}
+      {% if neue_benachrichtigungen is defined %}{{ glocke(neue_benachrichtigungen) }}{% endif %}
       <a class="leiste-knopf" href="{{ url_for('allgemein.suche_seite') }}" title="Suchen: Kunden, Rechnungen, Belege, Beträge" aria-label="Suche">{{ icon("suche") }}</a>
       <a class="leiste-knopf optional" href="{{ url_for('profil.profil') }}#darstellung" title="Hilfe-Fragezeichen ein- oder ausschalten" aria-label="Hilfe-Einstellungen">{{ icon("hilfe") }}</a>
       {% if darf("einstellungen") %}

@@ -40,8 +40,10 @@ def create_app(config: type[Config] = Config) -> Flask:
         auswertung,
         auth,
         belege,
+        benachrichtigungen,
         einrichtung,
         einstellungen,
+        gruppen,
         importieren,
         ki,
         kontakte,
@@ -58,6 +60,8 @@ def create_app(config: type[Config] = Config) -> Flask:
     from app.web.zugang import registriere_zugang
 
     app.register_blueprint(allgemein.bp)
+    app.register_blueprint(benachrichtigungen.bp)
+    app.register_blueprint(gruppen.bp)
     app.register_blueprint(auth.bp)
     app.register_blueprint(einrichtung.bp)
     app.register_blueprint(einstellungen.bp)

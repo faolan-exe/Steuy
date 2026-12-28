@@ -109,6 +109,8 @@
     const huelle = document.createElement("div");
     huelle.innerHTML = html.trim();
     const zeile = huelle.firstElementChild;
+    const rabatt = zeile.querySelector('[name$="-rabatt"]');
+    if (rabatt) rabatt.value = form.dataset.kundenrabatt || "";
     bereich(form).appendChild(zeile);
     nummerieren(form);
     return zeile;
@@ -161,6 +163,24 @@
     const zeile = neueZeile(form, art);
     const erstes = zeile.querySelector('[name$="-bezeichnung"]');
     if (erstes) erstes.focus();
+  });
+})();
+
+// Enter springt ins nächste Feld, statt das Formular abzuschicken. Gespeichert wird mit den Knöpfen.
+(function () {
+  "use strict";
+  document.addEventListener("keydown", function (e) {
+    const feld = e.target;
+    if (e.key !== "Enter" || e.defaultPrevented || e.isComposing) return;
+    if (feld.nodeName !== "INPUT" || !feld.form || !feld.form.classList.contains("rechnungseditor")) return;
+    e.preventDefault();
+    const felder = Array.from(feld.form.elements).filter(function (x) {
+      return /^(INPUT|TEXTAREA)$/.test(x.nodeName) && x.type !== "hidden" && !x.disabled && x.offsetParent;
+    });
+    const naechstes = felder[felder.indexOf(feld) + 1];
+    if (!naechstes) return;
+    naechstes.focus();
+    if (naechstes.select && !naechstes.readOnly && naechstes.nodeName === "INPUT") naechstes.select();
   });
 })();
 
@@ -250,5 +270,67 @@
   document.addEventListener("input", function (e) {
     // Auswahl aus der Vorschlagsliste kommt in manchen Browsern nur als input-Ereignis
     if (e.inputType === undefined || e.inputType === "insertReplacementText") uebernehmen(e.target);
+  });
+})();
+
+// Mit dem Kunden vereinbarte Konditionen: Beim Wechsel des Kunden werden nur Werte ersetzt, die
+// noch dem bisherigen Vorschlag entsprechen. Von Hand Geändertes bleibt stehen. Für neue Belege
+// macht der Server dasselbe (rechnungen.py, _uebernimm_konditionen).
+(function () {
+  "use strict";
+  const auswahl = document.getElementById("kontakt_id");
+  if (!auswahl || auswahl.dataset.standardziel === undefined) return;
+
+  function vorgaben() {
+    const option = auswahl.selectedOptions[0];
+    const d = (option && option.value) ? option.dataset : {};
+    const ziel = d.ziel || auswahl.dataset.standardziel;
+    // Skonto muss vor dem Zahlungsziel enden, sonst ist der Beleg ungültig
+    const skonto = d.skonto && Number(d.skontotage) < Number(ziel);
+    return {
+      rabatt: d.rabatt || "",
+      ziel: ziel,
+      skonto: skonto ? d.skonto : "",
+      skontotage: skonto ? d.skontotage : "",
+      zeile: d.lieferzeile || "",
+      text: d.konditionen || "",
+    };
+  }
+
+  function zeige(v) {
+    const hinweis = document.getElementById("kundenkonditionen");
+    if (hinweis) {
+      hinweis.hidden = !v.text;
+      hinweis.textContent = v.text ? "Mit dem Kunden vereinbart: " + v.text : "";
+    }
+    auswahl.form.dataset.kundenrabatt = v.rabatt;
+  }
+
+  let bisher = vorgaben();
+  zeige(bisher);
+
+  auswahl.addEventListener("change", function () {
+    const neu = vorgaben();
+    const form = auswahl.form;
+    const ziel = document.getElementById("zahlungsziel_tage");
+    if (ziel && ziel.value === bisher.ziel) ziel.value = neu.ziel;
+    const prozent = document.getElementById("skonto_prozent");
+    const tage = document.getElementById("skonto_tage");
+    if (prozent && tage && prozent.value === bisher.skonto && tage.value === bisher.skontotage) {
+      prozent.value = neu.skonto;
+      tage.value = neu.skontotage;
+    }
+    form.querySelectorAll('[name^="pos-"][name$="-rabatt"]').forEach(function (feld) {
+      if (feld.value === bisher.rabatt) feld.value = neu.rabatt;
+    });
+    const text = document.getElementById("nachbemerkung");
+    if (text && bisher.zeile !== neu.zeile) {
+      const zeilen = text.value.split("\n").filter(function (z) { return !bisher.zeile || z.trim() !== bisher.zeile; });
+      if (neu.zeile) zeilen.push(neu.zeile);
+      text.value = zeilen.join("\n").trim();
+    }
+    bisher = neu;
+    zeige(neu);
+    form.dispatchEvent(new CustomEvent("positionen-geaendert", { bubbles: true }));
   });
 })();

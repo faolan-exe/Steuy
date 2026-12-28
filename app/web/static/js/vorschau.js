@@ -44,7 +44,7 @@
     if (!zeile || !window.htmx || !spalte()) return;
     // Neuer Tab, Tastatur (detail 0) und andere Links in der Zeile bleiben, wie sie sind
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-    const link = e.target.closest("a, button, input");
+    const link = e.target.closest("a, button, input, label");
     if (link && (!link.classList.contains("zeilenlink") || e.detail === 0)) return;
     if (zeile.dataset.vorschau === gewaehlt) return;
     if (!link && String(window.getSelection())) return; // Text wird gerade markiert
@@ -54,7 +54,7 @@
 
   document.addEventListener("dblclick", function (e) {
     const zeile = e.target.closest && e.target.closest("tr[data-vorschau]");
-    if (!zeile || !spalte() || e.target.closest("a, button, input")) return;
+    if (!zeile || !spalte() || e.target.closest("a, button, input, label")) return;
     const link = zeile.querySelector(".zeilenlink");
     if (link) window.location.href = link.href;
   });

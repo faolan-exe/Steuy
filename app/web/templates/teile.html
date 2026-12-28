@@ -1,12 +1,30 @@
+{% from "icons.html" import icon %}
 {# Kleine Bausteine, die auf mehreren Seiten vorkommen. #}
 {% macro kunde(r, leer="–") -%}
 {% if r.kontakt_id and r.kontakt %}<a href="{{ url_for('kontakte.detail', kontakt_id=r.kontakt_id) }}" title="Kundenprofil öffnen">{{ r.empfaenger_name or r.kontakt.name }}</a>{% else %}{{ r.empfaenger_name or leer }}{% endif %}
 {%- endmacro %}
 
+{# Bankverbindung eines Kontakts zum Überweisen #}
+{% macro bankangaben(k) -%}
+{{ [k.kontoinhaber or k.briefname, k.iban and (k.iban | iban), k.bic and "BIC " ~ k.bic] | select | join(" · ") }}
+{%- endmacro %}
+
 {# Kunde im Auswahlfeld: Name, darunter Ansprechperson, Anschrift und Nummer (auswahl.js) #}
 {% macro kundenoption(k, gewaehlt=None) -%}
 {% set anschrift = [k.strasse, [k.plz, k.ort] | select | join(" ")] | select | join(", ") %}
-<option value="{{ k.id }}"{% if gewaehlt == k.id %} selected{% endif %} data-titel="{{ k.name }}" data-zeile2="{{ [anschrift, k.kundennummer] | select | join(' · ') }}" data-suche="{{ [k.briefname, k.adresszusatz, k.vorname, k.nachname, k.email] | select | join(' ') }}" data-symbol="person" data-name="{{ k.briefname }}" data-zusatz="{{ k.adresszusatz or '' }}" data-strasse="{{ k.strasse or '' }}" data-plz="{{ k.plz or '' }}" data-ort="{{ k.ort or '' }}" data-land="{{ k.land or 'Deutschland' }}">{{ k.name }} ({{ k.kundennummer }})</option>
+<option value="{{ k.id }}"{% if gewaehlt == k.id %} selected{% endif %} data-titel="{{ k.name }}" data-zeile2="{{ [anschrift, k.kundennummer] | select | join(' · ') }}" data-suche="{{ [k.briefname, k.adresszusatz, k.vorname, k.nachname, k.email, k.ansprechpartner | map(attribute='name') | join(' ')] | select | join(' ') }}" data-symbol="person" data-name="{{ k.briefname }}" data-zusatz="{{ k.briefzusatz or '' }}" data-strasse="{{ k.strasse or '' }}" data-plz="{{ k.plz or '' }}" data-ort="{{ k.ort or '' }}" data-land="{{ k.land or 'Deutschland' }}"{% if k.konditionen %} data-konditionen="{{ k.konditionen }}" data-rabatt="{{ k.rabatt_bp | prozent if k.rabatt_bp else '' }}" data-ziel="{{ k.zahlungsziel_tage if k.zahlungsziel_tage is not none else '' }}" data-skonto="{{ k.skonto_bp | prozent if k.skonto_bp else '' }}" data-skontotage="{{ k.skonto_tage or '' }}" data-lieferzeile="{{ k.lieferzeile or '' }}"{% endif %}>{{ k.name }} ({{ k.kundennummer }})</option>
+{%- endmacro %}
+
+{# Öffnet das Fenster „Kunde anlegen“. Per POST, damit Name und Anschrift in keinem Protokoll stehen #}
+{% macro kunde_anlegen(klasse="") -%}
+<div class="kunde-anlegen {{ klasse }}">
+  <button class="knopf knopf-text" type="button" hx-post="{{ url_for('kontakte.fenster') }}" hx-target="#kundenfenster" hx-swap="innerHTML" hx-params="csrf_token,kontakt_id,empfaenger_name,empfaenger_zusatz,empfaenger_strasse,empfaenger_plz,empfaenger_ort,empfaenger_land">+ Kunde anlegen</button>
+</div>
+{%- endmacro %}
+
+{# Steht hinter dem Formular des Belegs, weil das Fenster ein eigenes Formular enthält #}
+{% macro kundenfenster() -%}
+<dialog id="kundenfenster" class="seitenfenster" aria-labelledby="kundenfenster-titel"></dialog>
 {%- endmacro %}
 
 {% macro rechnungsstatus(r) -%}
@@ -42,4 +60,9 @@
   </ul>
 </section>
 {% endif %}
+{%- endmacro %}
+
+{# Glocke in der Kopfleiste. `tauschen`: HTMX ersetzt sie nach dem Abhaken gleich mit #}
+{% macro glocke(anzahl, tauschen=False) -%}
+<a class="leiste-knopf glocke" id="glocke" href="{{ url_for('benachrichtigungen.seite') }}"{% if tauschen %} hx-swap-oob="true"{% endif %} title="Benachrichtigungen" aria-label="Benachrichtigungen{% if anzahl %}, {{ anzahl }} neu{% endif %}">{{ icon("glocke") }}{% if anzahl %}<span class="glocke-zahl">{{ anzahl if anzahl < 100 else "99+" }}</span>{% endif %}</a>
 {%- endmacro %}

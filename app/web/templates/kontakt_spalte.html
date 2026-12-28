@@ -1,5 +1,6 @@
 {# Übersicht zu einem Kontakt neben der Liste, die Grunddaten lassen sich gleich ändern #}
 {% from "formular.html" import feld %}
+{% from "gruppen_teile.html" import einzelaktion with context %}
 {% from "teile.html" import rechnungsstatus %}
 {% from "liste_teile.html" import buchungsstatus %}
 <div class="vorschau-kopf">
@@ -12,12 +13,15 @@
   <form method="post" action="{{ url_for('angebote.angebot_neu') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="kontakt_id" value="{{ k.id }}"><button class="knopf" type="submit">Neues Angebot</button></form>
   {% endif %}
   <a class="knopf" href="{{ url_for('kontakte.detail', kontakt_id=k.id) }}">Alles ansehen</a>
+  {% if darf("stammdaten") %}{{ einzelaktion("kontakt", k.id, "wiederherstellen" if k.archiviert else "archivieren", "Wiederherstellen" if k.archiviert else "Archivieren", None, "") }}{% endif %}
 </div>
 {% if meldung %}<div class="meldung" role="status">{{ meldung }}</div>{% endif %}
 <dl class="vorschau-angaben">
   {% if k.strasse or k.ort %}<dt>Anschrift</dt><dd>{% if k.strasse %}{{ k.strasse }}<br>{% endif %}{{ k.plz or "" }} {{ k.ort or "" }}{% if k.land != "Deutschland" %}<br>{{ k.land }}{% endif %}</dd>{% endif %}
   {% if k.email %}<dt>E-Mail</dt><dd><a href="mailto:{{ k.email }}">{{ k.email }}</a></dd>{% endif %}
   {% if k.telefon %}<dt>Telefon</dt><dd><a href="tel:{{ k.telefon | replace(' ', '') }}">{{ k.telefon }}</a></dd>{% endif %}
+  {% for a in k.ansprechpartner %}<dt>{{ "Ansprechpartner" if loop.first else "" }}</dt><dd>{{ a.name }}{% if a.email %}<br><a href="mailto:{{ a.email }}">{{ a.email }}</a>{% endif %}{% if a.telefon %}<br><a href="tel:{{ a.telefon | replace(' ', '') }}">{{ a.telefon }}</a>{% endif %}</dd>{% endfor %}
+  {% if k.konditionen %}<dt>Konditionen</dt><dd>{{ k.konditionen }}</dd>{% endif %}
   {% if k.ist_kunde or u.rechnungen %}
   <dt>Bezahlt insgesamt</dt><dd>{{ u.umsatz_cent | euro }}</dd>
   <dt>Noch offen</dt><dd>{% if u.offen_cent %}{{ u.offen_cent | euro }}{% if u.ueberfaellig %} <span class="status status-rot">überfällig</span>{% endif %}{% else %}nichts{% endif %}</dd>

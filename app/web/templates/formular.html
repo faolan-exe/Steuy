@@ -42,7 +42,7 @@
 {%- endmacro %}
 
 {# Aufruf mit {% call %}: Der Inhalt ist die Liste, rechts daneben steht die Vorschau-Spalte #}
-{% macro listenkopf(titel, endpunkt, filter, filter_namen, suche, archiv, neu_text, platzhalter, vorschautext) -%}
+{% macro listenkopf(titel, endpunkt, filter, filter_namen, suche, archiv, neu_text, platzhalter, vorschautext, tag=None) -%}
 <div class="listenraster">
 <div class="listenhaupt">
 <div class="seitenkopf">
@@ -55,7 +55,7 @@
 </div>
 <nav class="reiter" aria-label="Filter">
   {% for schluessel, name in filter_namen.items() %}
-  <a href="{{ url_for(endpunkt, filter=schluessel, q=suche or None, archiv='1' if archiv else None) }}" {% if filter == schluessel %}class="aktiv" aria-current="page"{% endif %}>{{ name }}</a>
+  <a href="{{ url_for(endpunkt, filter=schluessel, q=suche or None, archiv='1' if archiv else None, tag=tag or None) }}" {% if filter == schluessel %}class="aktiv" aria-current="page"{% endif %}>{{ name }}</a>
   {% endfor %}
 </nav>
 <div class="listeninhalt">
@@ -68,6 +68,7 @@
   <form id="listenfilter" class="archivschalter">
     <input type="hidden" name="filter" value="{{ filter }}">
     {% if archiv %}<input type="hidden" name="archiv" value="1">{% endif %}
+    {% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}
     <a href="{{ url_for(endpunkt, filter=filter, archiv=None if archiv else '1') }}">{{ "Aktive anzeigen" if archiv else "Archiv anzeigen" }}</a>
   </form>
 </div>

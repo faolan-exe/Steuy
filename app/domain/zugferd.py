@@ -93,6 +93,7 @@ class Partei:
     steuernummer: str | None = None
     ust_idnr: str | None = None
     kennung: str | None = None  # Lieferantennummer beim Kunden (BT-29), sonst Steuernummer
+    gln: str | None = None  # Global Location Number (BT-46 beim Käufer)
 
 
 @dataclass
@@ -253,6 +254,8 @@ def baue_xml(r: ERechnung) -> bytes:
         vertrag.seller.tax_registrations.add(TaxRegistration(id=("FC", r.verkaeufer.steuernummer)))
     if r.verkaeufer.ust_idnr:
         vertrag.seller.tax_registrations.add(TaxRegistration(id=("VA", r.verkaeufer.ust_idnr)))
+    if r.kaeufer.gln:
+        vertrag.buyer.global_id.add(("0088", r.kaeufer.gln))
     _partei(vertrag.buyer, r.kaeufer, mit_kontakt=False)
     if r.kaeuferreferenz:
         vertrag.buyer_reference = r.kaeuferreferenz

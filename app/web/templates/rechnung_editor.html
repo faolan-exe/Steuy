@@ -1,7 +1,7 @@
 {% extends "basis.html" %}
 {% from "icons.html" import icon %}
 {% from "positionen_teil.html" import positionsbereich %}
-{% from "teile.html" import kundenoption %}
+{% from "teile.html" import kunde_anlegen, kundenfenster, kundenoption %}
 {% set nav_aktiv = "angebote" if r.belegart == "angebot" else "rechnungen" %}
 {% block titel %}{{ r.belegname }} bearbeiten – steuy{% endblock %}
 {% block inhalt_klasse %}belegeditor{% endblock %}
@@ -27,6 +27,9 @@
 
 <form method="post" id="editor" class="rechnungseditor" novalidate data-ungespeichert>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {# Enter in einem Feld löst den ersten Absende-Knopf im Formular aus. Das ist dieser hier und
+     nicht „Position entfernen“. Mit JavaScript springt Enter ins nächste Feld (positionen.js). #}
+  <button class="standardknopf" type="submit" name="aktion" value="speichern" tabindex="-1" aria-hidden="true">Speichern</button>
   {% if stand %}<input type="hidden" name="stand" value="{{ stand }}">{% endif %}
 
   <section class="karte">
@@ -37,7 +40,7 @@
       {% endif %}
       <div class="feldraster">
         <div class="feldgruppe ganz">
-          <select class="feld" id="kontakt_id" name="kontakt_id">
+          <select class="feld" id="kontakt_id" name="kontakt_id" data-standardziel="{{ gewerbe.zahlungsziel_tage }}">
             <option value="">– Kunde wählen –</option>
             {% if zuletzt %}
             <optgroup label="Zuletzt verwendet">{% for k in zuletzt %}{{ kundenoption(k) }}{% endfor %}</optgroup>
@@ -48,6 +51,7 @@
           </select>
           <label class="feldlabel" for="kontakt_id">Kunde</label>
           <div class="feldhinweis">Die Anschrift wird sofort aus dem Kontakt übernommen und lässt sich danach noch ändern.{% if r.belegart == "rechnung" %} Bis 250,00 € brutto darf der Kunde fehlen (Kleinbetragsrechnung).{% endif %}</div>
+          <div class="feldhinweis" id="kundenkonditionen" role="status" hidden></div>
         </div>
         {% if anschrift_geaendert %}
         <div class="meldung warnung ganz" role="status">
@@ -60,6 +64,7 @@
         {{ eingabe("empfaenger_plz", "PLZ", r.empfaenger_plz, klasse="schmal", attrs='autocomplete="off"') }}
         {{ eingabe("empfaenger_ort", "Ort", r.empfaenger_ort, klasse="breit", attrs='autocomplete="off"') }}
         {{ eingabe("empfaenger_land", "Land", r.empfaenger_land or "Deutschland", klasse="ganz", attrs='autocomplete="off"') }}
+        {% if darf("stammdaten") %}{{ kunde_anlegen("ganz") }}{% endif %}
       </div>
       {% if r.ausgangsbeleg %}</details>{% endif %}
       <div class="feldraster leistung">
@@ -152,4 +157,5 @@
 <form id="loeschen" method="post" action="{{ url_for('rechnungen.loeschen', rechnung_id=r.id) }}" data-bestaetigen="Diesen Entwurf wirklich löschen?">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 </form>
+{% if darf("stammdaten") %}{{ kundenfenster() }}{% endif %}
 {% endblock %}

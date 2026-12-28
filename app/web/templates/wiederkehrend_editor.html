@@ -1,7 +1,7 @@
 {% extends "basis.html" %}
 {% from "icons.html" import icon %}
-{% from "positionen_teil.html" import positionsbereich %}
-{% from "teile.html" import kundenoption %}
+{% from "positionen_teil.html" import platzhalterleiste, positionsbereich %}
+{% from "teile.html" import kunde_anlegen, kundenfenster, kundenoption %}
 {% set nav_aktiv = "rechnungen" %}
 {% block titel %}Wiederkehrende Rechnung bearbeiten – steuy{% endblock %}
 {% block inhalt_klasse %}belegeditor{% endblock %}
@@ -25,8 +25,11 @@
 </div>
 {% if fehler %}<div class="fehlermeldung" role="alert">{% if fehler.get("einstellung") %}{{ fehler["einstellung"] }}{% else %}Bitte die markierten Felder prüfen. Es wurde nichts gespeichert.{% endif %}</div>{% endif %}
 
-<form method="post" id="editor" class="rechnungseditor" novalidate data-ungespeichert>
+<form method="post" id="editor" class="rechnungseditor" novalidate data-ungespeichert data-termin="{{ r.naechste_am.isoformat() }}" data-anker="{{ r.anker_tag }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {# Enter in einem Feld löst den ersten Absende-Knopf im Formular aus. Das ist dieser hier und
+     nicht „Position entfernen“. Mit JavaScript springt Enter ins nächste Feld (positionen.js). #}
+  <button class="standardknopf" type="submit" name="aktion" value="speichern" tabindex="-1" aria-hidden="true">Speichern</button>
   <input type="hidden" name="rechnungsdatum" value="{{ heute.isoformat() }}">
   <input type="hidden" name="leistung_art" value="leistungszeitraum">
 
@@ -62,12 +65,13 @@
 
       <div class="feldraster">
         <div class="feldgruppe ganz">
-          <select class="feld" id="kontakt_id" name="kontakt_id">
+          <select class="feld" id="kontakt_id" name="kontakt_id" data-standardziel="{{ gewerbe.zahlungsziel_tage }}">
             <option value="">– Kunde wählen –</option>
             {% for k in kunden %}{{ kundenoption(k, r.kontakt_id) }}{% endfor %}
           </select>
           <label class="feldlabel" for="kontakt_id">Kunde</label>
           <div class="feldhinweis">Die Anschrift wird sofort aus dem Kontakt übernommen und lässt sich danach noch ändern.</div>
+          <div class="feldhinweis" id="kundenkonditionen" role="status" hidden></div>
         </div>
         {{ eingabe("empfaenger_name", "Name", r.empfaenger_name, klasse="ganz", attrs='autocomplete="off"') }}
         {{ eingabe("empfaenger_zusatz", "Adresszusatz", r.empfaenger_zusatz, klasse="ganz", attrs='autocomplete="off"') }}
@@ -76,22 +80,26 @@
         {{ eingabe("empfaenger_ort", "Ort", r.empfaenger_ort, klasse="breit", attrs='autocomplete="off"') }}
         {{ eingabe("empfaenger_land", "Land", r.empfaenger_land or "Deutschland", klasse="ganz", attrs='autocomplete="off"') }}
       </div>
+      {% if darf("stammdaten") %}{{ kunde_anlegen() }}{% endif %}
     </div>
   </section>
 
   <section class="karte abstand-oben">
     <div class="karte-inhalt">
       <div class="feldraster">
-        <p class="hinweis ganz">In Titel, Einleitung, Bezeichnungen und Nachbemerkung kannst du Platzhalter nutzen, die beim Erzeugen ersetzt werden: <code>{monat}</code> (z. B. November 2026), <code>{quartal}</code>, <code>{jahr}</code>, <code>{zeitraum}</code>, <code>{von}</code> und <code>{bis}</code>.</p>
+        <p class="hinweis ganz">Monat und Zeitraum rücken mit jeder Rechnung von selbst weiter: Klick unter einem Text auf „Zeitraum“ oder „Monat“, dann steht dort ein Platzhalter wie <code>{zeitraum}</code>, und auf jeder Rechnung der passende Wert. Der Zeitraum beginnt am Termin („Nächste Rechnung am“). Zum Tippen gibt es <code>{zeitraum}</code>, <code>{von}</code>, <code>{bis}</code>, <code>{monat}</code>, <code>{quartal}</code> und <code>{jahr}</code>.</p>
         {{ eingabe("titel", "Belegtitel", r.titel, klasse="ganz") }}
-        {{ textfeld("einleitung", "Einleitungstext", r.einleitung, klasse="ganz") }}
+        <div class="ganz" data-platzhalterbereich>
+          {{ textfeld("einleitung", "Einleitungstext", r.einleitung) }}
+          {{ platzhalterleiste() }}
+        </div>
       </div>
     </div>
   </section>
 
   <section class="karte abstand-oben" id="positionen">
     <div class="karte-inhalt">
-      {{ positionsbereich(positionen, artikelliste, fehler) }}
+      {{ positionsbereich(positionen, artikelliste, fehler, platzhalter=True) }}
     </div>
     <div class="summenleiste">
       <span>Gesamtbetrag</span>
@@ -104,7 +112,10 @@
       <div class="feldraster">
         {{ textfeld("hinweis_steuerbefreiung", "Hinweistext für Umsatzsteuerbefreiung", r.hinweis_steuerbefreiung, klasse="ganz") }}
         {{ eingabe("zahlungsziel_tage", "Zahlungsziel in Tagen", r.zahlungsziel_tage, typ="number", attrs='min="0" max="365"') }}
-        {{ textfeld("nachbemerkung", "Nachbemerkung", r.nachbemerkung, klasse="ganz") }}
+        <div class="ganz" data-platzhalterbereich>
+          {{ textfeld("nachbemerkung", "Nachbemerkung", r.nachbemerkung) }}
+          {{ platzhalterleiste() }}
+        </div>
       </div>
     </div>
   </section>
@@ -122,6 +133,7 @@
   <div class="formular-fuss zwischen">
     <button class="knopf knopf-text gefahr" type="submit" form="loeschen">Vorlage löschen</button>
     <div class="aktionen">
+      {% if kann_aendern %}<button class="knopf" type="submit" formaction="{{ url_for('wiederkehrend.vorschau', vorlage_id=r.id) }}" formtarget="_blank" title="Zeigt die nächste Rechnung als PDF in einem neuen Tab. Gespeichert wird dabei nichts.">Vorschau</button>{% endif %}
       <button class="knopf knopf-primaer" type="submit" name="aktion" value="speichern">Speichern</button>
     </div>
   </div>
@@ -145,4 +157,6 @@
   </div>
 </section>
 {% endif %}
+{% if darf("stammdaten") %}{{ kundenfenster() }}{% endif %}
+<script src="{{ url_for('static', filename='js/platzhalter.js') }}" defer></script>
 {% endblock %}

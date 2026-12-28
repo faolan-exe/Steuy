@@ -118,7 +118,16 @@ def neuer_entwurf(
         rechnung.kontakt_id = kontakt.id
         for feld, wert in empfaenger_aus_kontakt(kontakt).items():
             setattr(rechnung, feld, wert)
-    rechnung.positionen.append(Rechnungsposition(position=1, typ="artikel", bezeichnung=""))
+        if belegart in ("rechnung", "angebot"):
+            _uebernimm_konditionen(rechnung, kontakt)
+    rechnung.positionen.append(
+        Rechnungsposition(
+            position=1,
+            typ="artikel",
+            bezeichnung="",
+            rabatt_bp=(kontakt.rabatt_bp or 0) if kontakt else 0,
+        )
+    )
     db.session.add(rechnung)
     db.session.flush()
     protokolliere(
@@ -128,10 +137,25 @@ def neuer_entwurf(
     return rechnung
 
 
+def _uebernimm_konditionen(rechnung: Rechnung, kontakt: Kontakt) -> None:
+    """Vereinbarte Konditionen als Vorgabe, im Entwurf bleibt alles änderbar. Wechselt man den
+    Kunden im Editor, erledigt dasselbe positionen.js."""
+    if kontakt.zahlungsziel_tage is not None:
+        rechnung.zahlungsziel_tage = kontakt.zahlungsziel_tage
+    # Eine Skontofrist, die nicht vor dem Zahlungsziel endet, ergibt keinen gültigen Beleg
+    if kontakt.skonto_bp and (kontakt.skonto_tage or 0) < rechnung.zahlungsziel_tage:
+        rechnung.skonto_bp = kontakt.skonto_bp
+        rechnung.skonto_tage = kontakt.skonto_tage
+    if kontakt.lieferzeile:
+        rechnung.nachbemerkung = "\n".join(
+            t for t in (rechnung.nachbemerkung, kontakt.lieferzeile) if t
+        )
+
+
 def empfaenger_aus_kontakt(kontakt: Kontakt) -> dict:
     return {
         "empfaenger_name": kontakt.briefname,
-        "empfaenger_zusatz": kontakt.adresszusatz,
+        "empfaenger_zusatz": kontakt.briefzusatz,
         "empfaenger_strasse": kontakt.strasse,
         "empfaenger_plz": kontakt.plz,
         "empfaenger_ort": kontakt.ort,
@@ -143,6 +167,12 @@ def speichere_entwurf(
     rechnung: Rechnung, kopf: Kopfdaten, positionen: list[Positionsdaten]
 ) -> None:
     """Ersetzt Kopf und Positionen eines Entwurfs und berechnet die Beträge neu."""
+    fuelle_entwurf(rechnung, kopf, positionen)
+    db.session.commit()
+
+
+def fuelle_entwurf(rechnung: Rechnung, kopf: Kopfdaten, positionen: list[Positionsdaten]) -> None:
+    """Wie `speichere_entwurf`, aber ohne Commit (für die Vorschau einer Vorlage)."""
     _pruefe_entwurf(rechnung)
     daten = vars(kopf).copy()
     # Neuer Kunde gewählt: Anschrift aus dem Kontakt übernehmen (Momentaufnahme).
@@ -195,7 +225,6 @@ def speichere_entwurf(
             for p in rechnung.positionen
         ]
     )
-    db.session.commit()
 
 
 def position_aus_artikel(artikel: Artikel) -> Positionsdaten:
@@ -838,6 +867,11 @@ def lieferschein_aus_rechnung(rechnung: Rechnung, nutzer_id: int) -> Rechnung:
         "hinweis_steuerbefreiung",
     ):
         setattr(lieferschein, feld, getattr(rechnung, feld))
+    kunde = rechnung.kontakt
+    if kunde is not None and kunde.hat_lieferadresse:
+        lieferschein.empfaenger_name = kunde.liefer_name or rechnung.empfaenger_name
+        for feld in ("zusatz", "strasse", "plz", "ort", "land"):
+            setattr(lieferschein, f"empfaenger_{feld}", getattr(kunde, f"liefer_{feld}"))
     lieferschein.einleitung = None
     lieferschein.nachbemerkung = None
     lieferschein.positionen.clear()

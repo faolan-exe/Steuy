@@ -20,6 +20,7 @@ from app.services.zahlungen import (
     rechnungsstand,
     zu_pruefen,
 )
+from app.web.benachrichtigungen import fuer_dashboard
 from app.web.rechte import braucht_recht
 
 bp = Blueprint("allgemein", __name__)
@@ -89,6 +90,7 @@ def start():
         offen=zu_pruefen(),
         jahre=jahre,
         aktuell_jahr=aktuell,
+        **fuer_dashboard(),
     )
 
 

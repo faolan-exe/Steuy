@@ -37,16 +37,17 @@ def _betragsbereich(text: str) -> tuple[int, int] | None:
     return (cent, cent + 99) if ganze_euro else (cent, cent)
 
 
+def _suchtext(k) -> str:
+    personen = [t for a in k.ansprechpartner for t in (a.name, a.email)]
+    return " ".join(t for t in (k.name, k.ort, k.email, *personen, *k.tags) if t)
+
+
 def _kontakte(text: str) -> list:
     woerter = norm(text).split()
     if len(woerter) < 2:
         return suche_kontakte(text)
     treffer = suche_kontakte(max(woerter, key=len))
-    return [
-        k
-        for k in treffer
-        if all(w in norm(" ".join(filter(None, [k.name, k.ort, k.email]))) for w in woerter)
-    ]
+    return [k for k in treffer if all(w in norm(_suchtext(k)) for w in woerter)]
 
 
 MAX_ZEICHEN = 100

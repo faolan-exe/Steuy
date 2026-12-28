@@ -1,5 +1,6 @@
 {% extends "basis.html" %}
 {% from "formular.html" import feld %}
+{% from "teile.html" import bankangaben %}
 {% block titel %}{{ b.partner or "Buchung" }} – steuy{% endblock %}
 {% block inhalt %}
 <div class="seitenkopf">
@@ -29,6 +30,7 @@
         {% if b.belegnummer %}<dt>Belegnummer</dt><dd>{{ b.belegnummer }}</dd>{% endif %}
         <dt>Kategorie</dt><dd>{{ b.kategorie.name if b.kategorie else "–" }}</dd>
         {% if b.kontakt %}<dt>Kontakt</dt><dd><a href="{{ url_for('kontakte.detail', kontakt_id=b.kontakt.id) }}">{{ b.kontakt.name }}</a></dd>{% endif %}
+        {% if b.kontakt and b.kontakt.iban and b.art == "ausgabe" and b.offen_cent > 0 %}<dt>Überweisen an</dt><dd>{{ bankangaben(b.kontakt) }}</dd>{% endif %}
         {% if b.beschreibung %}<dt>Beschreibung</dt><dd class="notiz">{{ b.beschreibung }}</dd>{% endif %}
         <dt>Status</dt><dd>{{ b.zahlstatus | capitalize }}</dd>
         <dt>Festgeschrieben</dt><dd>{{ b.festgeschrieben_am.strftime("%d.%m.%Y %H:%M") }}</dd>

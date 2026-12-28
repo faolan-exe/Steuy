@@ -597,6 +597,7 @@ body { --kopfhoehe: 2.75rem; }
   margin-top: 1rem;
 }
 
+.formular-fuss.umgekehrt { flex-direction: row-reverse; justify-content: flex-start; }
 .knopf-voll { width: 100%; justify-content: center; padding: 0.75rem; }
 
 .anmeldekarte { width: min(26rem, 100%); }
@@ -1102,6 +1103,102 @@ p.rechts { text-align: right; }
 dialog.bestaetigung { border: none; border-radius: var(--radius); padding: 1.25rem 1.5rem 0.75rem; max-width: 26rem; box-shadow: 0 10px 40px rgb(0 0 0 / 0.25); background: var(--karte, #fff); color: inherit; }
 dialog.bestaetigung::backdrop { background: rgb(0 0 0 / 0.35); }
 .bestaetigung-text { margin: 0 0 1rem; line-height: 1.5; }
+
+/* Erster Absende-Knopf im Belegeditor, nur für die Enter-Taste (siehe rechnung_editor.html) */
+.standardknopf { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
+
+/* Platzhalter in Vorlagen: Zeitraum, Monat … per Klick einfügen */
+.platzhalter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; margin-top: 0.5rem; font-size: 0.8rem; color: var(--text-leise); }
+.platzhalter[hidden] { display: none; }
+.platzhalter button { min-height: 1.9rem; padding: 0.2rem 0.7rem; border: 1px solid var(--linie); border-radius: 999px; background: none; color: var(--gruen); font: inherit; font-weight: 600; cursor: pointer; }
+.platzhalter button:hover { background: var(--gruen-hell); }
+.platzhalter button span { color: var(--text-leise); font-weight: 400; }
+.platzhalter .hinweis { flex-basis: 100%; margin: 0; }
+
+/* Listen: Zeilen ankreuzen, die Leiste mit den Aktionen klebt unten am Fenster */
+.tabelle th.kastenspalte, .tabelle td.kastenspalte { width: 2.75rem; padding: 0; vertical-align: middle; }
+.auswahlfeld { display: grid; place-items: center; min-width: 2.5rem; min-height: 2.5rem; cursor: pointer; }
+.auswahlfeld input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--gruen); cursor: pointer; }
+tr.angekreuzt td, li.angekreuzt { background: var(--gruen-hell); }
+.gruppenleiste { position: sticky; bottom: 1rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--linie); border-radius: var(--radius); background: var(--karte); box-shadow: 0 4px 24px rgb(0 0 0 / 0.25); }
+.gruppenleiste [hidden] { display: none; }
+body:not(:has(.auswahlkasten:checked)) .gruppenleiste { display: none; }
+.gruppenleiste [data-anzahl] { margin-right: 0.5rem; }
+.gruppenleiste > .gefahr { order: 1; }
+.gruppenleiste > [data-auswahl-aufheben] { order: 2; }
+.gruppenmenue { position: relative; }
+.gruppenmenue > summary { list-style: none; cursor: pointer; }
+.gruppenmenue > summary::-webkit-details-marker { display: none; }
+.gruppenfelder { position: absolute; bottom: calc(100% + 0.5rem); left: 0; display: grid; gap: 0.75rem; width: min(18rem, 80vw); padding: 1rem; border: 1px solid var(--linie); border-radius: var(--radius); background: var(--karte); box-shadow: 0 4px 24px rgb(0 0 0 / 0.3); }
+@media (max-width: 48rem) { .gruppenmenue { position: static; } .gruppenfelder { left: 1rem; right: 1rem; width: auto; } }
+.gruppenfelder label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--text-leise); }
+.gruppenfelder .hinweis { margin: 0; }
+
+/* Benachrichtigungen: Glocke in der Kopfleiste und Postfach */
+.glocke { position: relative; }
+.glocke-zahl { position: absolute; top: 0.25rem; right: 0.1rem; min-width: 1.05rem; padding: 0 0.25rem; border-radius: 999px; background: var(--orange); color: #fff; font-size: 0.65rem; font-weight: 700; line-height: 1.05rem; text-align: center; }
+.postfach:focus { outline: none; }
+.postfachliste { margin: 0; padding: 0; list-style: none; }
+.postfachzeile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.75rem; align-items: start; padding: 0.7rem 1.1rem; border-top: 1px solid var(--linie); }
+.postfachzeile.neu { box-shadow: inset 3px 0 0 var(--gruen); }
+.postfachzeile:not(.neu) .zeilenlink { font-weight: 400; }
+.postfachzeile:has(> .auswahlfeld) { grid-template-columns: auto auto minmax(0, 1fr) auto; padding-left: 0.4rem; }
+.postfachzeile > .auswahlfeld { min-height: 1.9rem; }
+.postfachsymbol { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; }
+.postfachsymbol .icon { width: 1.05rem; height: 1.05rem; }
+.farbe-gruen { background: var(--gruen-hell); color: var(--gruen); }
+.farbe-rot { background: var(--rot-hell); color: var(--rot); }
+.farbe-blau { background: var(--blau-hell); color: var(--blau); }
+.farbe-orange { background: var(--orange-hell); color: var(--orange-text); }
+.farbe-grau { background: var(--linie); color: var(--text-leise); }
+.postfachtext { display: grid; gap: 0.15rem; overflow-wrap: anywhere; }
+.postfachtext .hinweis { margin: 0; }
+.postfachzitat { font-size: 0.85rem; font-style: italic; }
+
+/* Fenster am rechten Rand, z. B. „Kunde anlegen“ im Beleg. Ohne transform: Vorschlagslisten
+   darin sind am Bildschirm ausgerichtet (auswahl.js). */
+dialog.seitenfenster { position: fixed; inset: 0 0 0 auto; width: min(34rem, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: none; background: var(--karte); color: var(--text); box-shadow: -10px 0 40px rgb(0 0 0 / 0.25); }
+dialog.seitenfenster::backdrop { background: rgb(0 0 0 / 0.45); }
+.seitenfenster > form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+.fenster-kopf { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--linie); }
+.fenster-kopf h2 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+.fenster-zu { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-right: -0.6rem; border: none; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.fenster-zu:hover { background: var(--hintergrund); }
+.fenster-inhalt { padding: 1.25rem; overflow-y: auto; overscroll-behavior: contain; }
+.fenster-inhalt .auswahl { margin: 0 0 1.25rem; }
+.fenster-inhalt .meldung { margin-bottom: 1.25rem; }
+.seitenfenster .formular-fuss { margin: 0; padding: 0.9rem 1.25rem; border-top: 1px solid var(--linie); }
+/* Kontakt: weitere Angaben. Zugeklappt nur „+ …“ nebeneinander, offene Bereiche stehen darüber */
+.kontaktteile { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 1rem; }
+.kontaktteil[open] { order: -1; flex: 1 1 100%; min-width: 0; margin-bottom: 1rem; }
+.kontaktteil > summary { padding: 0.45rem 0; list-style: none; cursor: pointer; }
+.kontaktteil > summary::-webkit-details-marker { display: none; }
+.kontaktteil > summary:focus-visible { outline: 2px solid var(--gruen); outline-offset: 2px; }
+.kontaktteil .teil-neu { color: var(--gruen); font-size: 0.85rem; font-weight: 600; }
+.kontaktteil .teil-titel { font-size: 1rem; font-weight: 600; }
+.kontaktteil .teil-titel::after { content: "▴"; margin-left: 0.5rem; color: var(--text-leise); }
+.kontaktteil[open] .teil-neu, .kontaktteil:not([open]) .teil-titel { display: none; }
+.kontaktteil[open] > summary { margin-bottom: 0.6rem; }
+.kontaktteil > .hinweis { margin: 0 0 1rem; }
+.kontaktzeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: start; }
+.kontaktzeile + .kontaktzeile { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--linie); }
+.kontakthaken { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.kontakthaken .haken { margin: 0; }
+.feldraster > .nur-kunde, .feldraster > .nur-lieferant { display: contents; }
+.feldraster > .nur-kunde > .feldgruppe, .feldraster > .nur-lieferant > .feldgruppe { grid-column: span 3; }
+.kontaktformular:has([name="typ"] option[value="lieferant"]:checked) .nur-kunde,
+.kontaktformular:has([name="typ"] option[value="kunde"]:checked) .nur-lieferant { display: none; }
+.tagwahl { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
+.tag { display: inline-block; padding: 0.15rem 0.6rem; border: 1px solid var(--linie); border-radius: 1rem; background: none; color: inherit; font: inherit; font-size: 0.8rem; text-decoration: none; }
+button.tag { cursor: pointer; }
+.tag.klein { padding: 0 0.45rem; font-size: 0.7rem; color: var(--text-leise); }
+.tagfilter { margin: 0 0 0.75rem; }
+.adresswahl { align-items: center; margin: 0 0 1rem; }
+.adresswahl .hinweis { margin: 0; }
+a.tag:hover, button.tag:hover, .tag.aktiv { border-color: var(--gruen); background: var(--gruen-hell); }
+@media (max-width: 48rem) { .feldraster > .nur-kunde > .feldgruppe, .feldraster > .nur-lieferant > .feldgruppe { grid-column: span 6; } }
+
+.kunde-anlegen { justify-self: end; align-self: end; }
 
 /* Hilfe-Fragezeichen mit Erklärung (app/web/hilfe.py) */
 .hilfe {

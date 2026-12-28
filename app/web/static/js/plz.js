@@ -4,6 +4,7 @@
   "use strict";
   const FELDER = [
     { plz: "plz", ort: "ort", land: "land" },
+    { plz: "liefer_plz", ort: "liefer_ort", land: "liefer_land" },
     { plz: "empfaenger_plz", ort: "empfaenger_ort", land: "empfaenger_land" },
   ];
   const automatisch = new WeakMap(); // Ort-Feld → zuletzt von hier eingetragener Wert

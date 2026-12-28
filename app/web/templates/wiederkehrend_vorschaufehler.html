@@ -1,0 +1,13 @@
+{% extends "basis.html" %}
+{% set nav_aktiv = "rechnungen" %}
+{% block titel %}Vorschau nicht möglich – steuy{% endblock %}
+{% block inhalt_klasse %}mittig{% endblock %}
+{% block inhalt %}
+<section class="karte fehlerkarte">
+  <div class="karte-kopf"><h1>Vorschau noch nicht möglich</h1></div>
+  <div class="karte-inhalt">
+    <ul>{% for text in fehler.values() | unique %}<li>{{ text }}</li>{% endfor %}</ul>
+    <p>Deine Eingaben sind noch da: Schließ diesen Tab, ändere die Angaben in der Vorlage und öffne die Vorschau noch einmal.</p>
+  </div>
+</section>
+{% endblock %}

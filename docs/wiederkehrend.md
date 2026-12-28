@@ -7,7 +7,7 @@ Für alles, was du regelmäßig abrechnest (Abo, Wartungsvertrag, Miete, Hosting
 Zwei Wege:
 
 1. **Aus einer vorhandenen Rechnung:** Rechnung öffnen und **„Wiederkehrend machen“** wählen. Kunde, Texte und Positionen werden übernommen.
-2. **Neu:** *Wiederkehrende Rechnungen → Neue Vorlage*.
+2. **Neu:** *Wiederkehrende Rechnungen → Neue Vorlage*. Gibt es den Kunden noch nicht, legst du ihn dort mit **„+ Kunde anlegen“** gleich an.
 
 In der Vorlage stellst du ein:
 
@@ -33,7 +33,15 @@ In Titel, Einleitung, Positionsbezeichnungen, Beschreibungen und Nachbemerkung k
 | `{zeitraum}` | 01.11.2026 bis 30.11.2026 |
 | `{von}` und `{bis}` | 01.11.2026 und 30.11.2026 |
 
+Du musst sie nicht tippen: Unter jeder Position, der Einleitung und der Nachbemerkung stehen die Knöpfe **Zeitraum**, **Monat**, **Quartal** und **Jahr**. Ein Klick setzt den Platzhalter dort ein, wo der Cursor steht, und darunter siehst du gleich, was auf der nächsten Rechnung steht. Mit jeder Rechnung rückt der Wert von selbst weiter.
+
+Beispiel: Steht „Nächste Rechnung am“ auf dem 14.12.2026 und die Vorlage läuft monatlich, wird aus „1 Monat im Voraus, {zeitraum}“ erst „1 Monat im Voraus, 14.12.2026 bis 13.01.2027“ und auf der Rechnung danach „1 Monat im Voraus, 14.01.2027 bis 13.02.2027“.
+
 Beispiel: Die Position „Wartungsvertrag {monat}“ wird zu „Wartungsvertrag November 2026“.
+
+## Vorschau
+
+**Vorschau** neben „Speichern“ zeigt die nächste Rechnung als PDF in einem neuen Tab, mit allen Angaben, die gerade im Formular stehen. Gespeichert wird dabei nichts, und es entsteht keine Rechnung.
 
 ## Was passiert am Termin?
 

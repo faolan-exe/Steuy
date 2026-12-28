@@ -1,9 +1,11 @@
 {# Übersicht zu einem Artikel neben der Liste, die Grunddaten lassen sich gleich ändern #}
 {% from "formular.html" import feld %}
+{% from "gruppen_teile.html" import einzelaktion with context %}
 <div class="vorschau-kopf">
   <h2>{{ a.bezeichnung }}</h2>
   <p class="hinweis">{{ ["Produkt" if a.typ == "produkt" else "Service", a.artikelnummer and "Nr. " ~ a.artikelnummer, "archiviert" if a.archiviert] | select | join(" · ") }}</p>
 </div>
+{% if darf("stammdaten") %}<div class="vorschau-aktionen">{{ einzelaktion("artikel", a.id, "wiederherstellen" if a.archiviert else "archivieren", "Wiederherstellen" if a.archiviert else "Archivieren", None, "") }}</div>{% endif %}
 {% if meldung %}<div class="meldung abstand-oben" role="status">{{ meldung }}</div>{% endif %}
 <dl class="vorschau-angaben">
   <dt>Preis</dt><dd>{{ a.preis_cent | euro }} je {{ a.einheit }}</dd>

@@ -1,6 +1,7 @@
 {# Vorschau rechts neben den Listen: Knöpfe, erste Seite des Belegs, wichtigste Angaben.
    Wird beim Klick auf eine Zeile nachgeladen (vorschau.js). #}
 {% from "teile.html" import rechnungsstatus %}
+{% from "gruppen_teile.html" import einzelaktion with context %}
 {% from "liste_teile.html" import buchungsstatus %}
 <div class="vorschau-kopf">
   <h2>{{ v.titel }}</h2>
@@ -9,6 +10,7 @@
 <div class="vorschau-aktionen">
   <a class="knopf knopf-primaer" href="{{ v.ziel }}">{{ v.ziel_name }}</a>
   {% for name, url in v.aktionen %}<a class="knopf" href="{{ url }}">{{ name }}</a>{% endfor %}
+  {% if v.entfernen %}{{ einzelaktion(*v.entfernen) }}{% endif %}
 </div>
 {% if v.bild %}
 <a class="vorschau-blatt" href="{{ v.datei }}" target="_blank" rel="noopener" title="In voller Größe öffnen"><img src="{{ v.bild }}" alt="Vorschau: {{ v.titel }}"></a>

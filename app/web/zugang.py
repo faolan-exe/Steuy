@@ -123,6 +123,10 @@ def registriere_zugang(app: Flask) -> None:
         gewerbe = aktuelles_gewerbe()
         daten = {"gewerbe": gewerbe, "darf": darf_ich, "portal_getrennt": getrennt(gewerbe)}
         angemeldet = bool(current_user) and current_user.is_authenticated
+        if angemeldet and gewerbe and darf(current_user, Recht.ANSEHEN):
+            from app.services.benachrichtigungen import anzahl_neu
+
+            daten["neue_benachrichtigungen"] = anzahl_neu(current_user)
         if angemeldet and darf(current_user, Recht.EINSTELLUNGEN):
             from app.services.update import hinweis
             from app.version import VERSION

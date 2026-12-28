@@ -1,0 +1,115 @@
+{# Weitere Angaben zu einem Kontakt: erst nur „+ …“, aufgeklappt über die ganze Breite. Für die
+   Kontaktseite und das Fenster „Kunde anlegen“. Ohne JavaScript geht alles außer „weitere Zeile“. #}
+{% from "formular.html" import feld, haken %}
+
+{% macro _teil(formular, bereich, titel, neu) -%}
+<details class="kontaktteil" data-bereich="{{ bereich }}"{% if formular.offen(bereich) %} open{% endif %}>
+  <summary><span class="teil-neu">+ {{ neu or titel }}</span><span class="teil-titel">{{ titel }}</span></summary>
+  {{ caller() }}
+</details>
+{%- endmacro %}
+
+{% macro _weg() -%}
+<button class="symbolknopf" type="button" data-zeile-weg title="Entfernen" aria-label="Zeile entfernen">✕</button>
+{%- endmacro %}
+
+{% macro _person(f) -%}
+<div class="kontaktzeile" data-zeile>
+  <div class="feldraster">
+    {{ feld(f.anrede, klasse="schmal") }}
+    {{ feld(f.vorname, klasse="schmal") }}
+    {{ feld(f.nachname, klasse="schmal") }}
+    {{ feld(f.funktion, klasse="ganz") }}
+    {{ feld(f.email) }}
+    {{ feld(f.telefon) }}
+    <div class="ganz kontakthaken">{{ haken(f.auf_beleg) }}{{ haken(f.belege_per_mail) }}</div>
+  </div>
+  {{ _weg() }}
+</div>
+{%- endmacro %}
+
+{% macro _weitere(f) -%}
+<div class="kontaktzeile" data-zeile>
+  <div class="feldraster">
+    {{ feld(f.art, klasse="schmal") }}
+    {{ feld(f.wert, klasse="breit") }}
+    {{ feld(f.bezeichnung, klasse="ganz") }}
+  </div>
+  {{ _weg() }}
+</div>
+{%- endmacro %}
+
+{% macro kontaktteile(formular, tags) -%}
+<div class="kontaktteile">
+  {% call _teil(formular, "ansprechpartner", "Ansprechpartner", None) %}
+  <div data-zeilen="ansprechpartner">
+    {% for zeile in formular.ansprechpartner %}{{ _person(zeile.form) }}{% endfor %}
+  </div>
+  {% for fehler in formular.ansprechpartner.errors if fehler is string %}<div class="feldfehler">{{ fehler }}</div>{% endfor %}
+  <template>{{ _person(formular.leere_zeile("ansprechpartner")) }}</template>
+  <button class="knopf knopf-text" type="button" data-zeile-neu>+ Weiterer Ansprechpartner</button>
+  {% endcall %}
+
+  {% call _teil(formular, "kontaktwege", "Weitere Kontaktwege", "E-Mail, Telefon, Web") %}
+  <div data-zeilen="kontaktwege">
+    {% for zeile in formular.kontaktwege %}{{ _weitere(zeile.form) }}{% endfor %}
+  </div>
+  <template>{{ _weitere(formular.leere_zeile("kontaktwege")) }}</template>
+  <button class="knopf knopf-text" type="button" data-zeile-neu>+ Weiterer Kontaktweg</button>
+  {% endcall %}
+
+  {% call _teil(formular, "lieferadresse", "Lieferadresse", None) %}
+  <p class="hinweis">Steht statt der Rechnungsadresse auf dem Lieferschein, sobald Straße und Ort ausgefüllt sind.</p>
+  <div class="feldraster">
+    {{ feld(formular.liefer_name, klasse="ganz") }}
+    {{ feld(formular.liefer_zusatz, klasse="ganz") }}
+    {{ feld(formular.liefer_strasse, klasse="ganz") }}
+    {{ feld(formular.liefer_plz, klasse="schmal") }}
+    {{ feld(formular.liefer_ort, klasse="breit") }}
+    {{ feld(formular.liefer_land, klasse="ganz") }}
+  </div>
+  {% endcall %}
+
+  {% call _teil(formular, "konditionen", "Konditionen", None) %}
+  <p class="hinweis">Vorgaben für neue Rechnungen und Angebote an diesen Kunden. Im Beleg kannst du sie noch ändern. Leere Felder heißen: wie in den Einstellungen.</p>
+  <div class="feldraster">
+    {{ feld(formular.rabatt) }}
+    {{ feld(formular.zahlungsziel_tage) }}
+    {{ feld(formular.skonto_prozent) }}
+    {{ feld(formular.skonto_tage) }}
+    {{ feld(formular.lieferbedingung, klasse="ganz") }}
+  </div>
+  {% endcall %}
+
+  {% call _teil(formular, "bank", "Bankkonto", None) %}
+  <div class="feldraster">
+    {{ feld(formular.kontoinhaber, klasse="ganz") }}
+    {{ feld(formular.iban, klasse="breit") }}
+    {{ feld(formular.bic, klasse="schmal") }}
+  </div>
+  {% endcall %}
+
+  {% call _teil(formular, "steuer", "Steuerangaben", None) %}
+  <div class="feldraster">
+    {{ feld(formular.steuernummer) }}
+    {{ feld(formular.ust_idnr) }}
+  </div>
+  {% endcall %}
+
+  {% call _teil(formular, "erechnung", "E-Rechnung", None) %}
+  <div class="feldraster">
+    {{ feld(formular.leitweg_id, hinweis="Nur für Rechnungen an Behörden. Damit entsteht eine XRechnung.") }}
+    {{ feld(formular.gln) }}
+  </div>
+  {% endcall %}
+
+  {% call _teil(formular, "tags", "Tags", None) %}
+  <div class="feldraster">{{ feld(formular.tag_liste, klasse="ganz", hinweis="Mehrere mit Komma trennen, z. B. Stammkunde, Verein.") }}</div>
+  {% if tags %}<div class="tagwahl">{% for tag in tags %}<button class="tag" type="button" data-tag-dazu="{{ tag }}">+ {{ tag }}</button>{% endfor %}</div>{% endif %}
+  {% endcall %}
+
+  {% call _teil(formular, "notiz", "Notiz (intern)", "Notiz") %}
+  <div class="feldraster">{{ feld(formular.notiz, klasse="ganz") }}</div>
+  {% endcall %}
+</div>
+{%- endmacro %}

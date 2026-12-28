@@ -13,6 +13,14 @@ Jede E-Mail zu einer Rechnung, einem Angebot, einem Lieferschein oder einer Mahn
 
 Du siehst am Beleg unter **Kundenlink**, ob und wann der Kunde den Link geöffnet hat. Nimmt er ein Angebot an, bekommst du eine Mail und kannst daraus mit einem Klick die Rechnung erstellen.
 
+## Benachrichtigungen
+
+Auf dem Dashboard steht oben links, was deine Kunden getan haben: Angebot angenommen oder abgelehnt und ein Kundenlink, der nach zu vielen falschen Postleitzahlen gesperrt wurde. Mit dem [Kundenportal als eigenem Dienst](kundenportal-dienst.md) kommen gemeldete Zahlungen, Anfragen und Kundenkonten dazu. Die Glocke oben rechts zeigt auf jeder Seite, wie viele neu sind.
+
+- Ein Klick auf die Meldung öffnet den Beleg, den Kontakt oder die Anfrage und hakt sie ab.
+- **Gelesen** hakt eine einzelne ab, **Alle als gelesen markieren** alle auf einmal. Unter *Alle* findest du sie wieder und kannst sie auf *Ungelesen* zurücksetzen.
+- Gelesen gilt je Person. Nach einem Jahr verschwinden die Meldungen, das Protokoll bleibt.
+
 ## Einschalten
 
 *Einstellungen → Rechnungen → Kundenportal*

@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.16.0" src="https://img.shields.io/badge/Version-0.16.0-0f7c80"></a>
+  <a href="https://github.com/faolan-exe/Steuy/releases/latest"><img alt="Version 0.17.0" src="https://img.shields.io/badge/Version-0.17.0-0f7c80"></a>
   <img alt="Status: Alpha" src="https://img.shields.io/badge/Status-Alpha-c62828">
   <a href="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/faolan-exe/Steuy/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="E-Rechnung: ZUGFeRD und XRechnung" src="https://img.shields.io/badge/E--Rechnung-ZUGFeRD%20%C2%B7%20XRechnung-2f6fb6">
@@ -59,10 +59,16 @@ GitHub, ob es eine neue Version gibt (abschaltbar unter *Einstellungen → Updat
 ## Funktionen
 
 - **Angebote, Rechnungen, Lieferscheine:** fortlaufende Nummern, Kunden und Artikel aus der Liste (Artikel werden beim Tippen
-  vorgeschlagen), aus dem Angebot mit einem Klick die Rechnung. Korrekturen laufen sauber über Rechnungskorrektur oder Storno.
-  *Finalisieren und senden* in einem Schritt.
+  vorgeschlagen), neue Kunden legst du direkt im Beleg an. Aus dem Angebot wird mit einem Klick die Rechnung. Korrekturen
+  laufen sauber über Rechnungskorrektur oder Storno. *Finalisieren und senden* in einem Schritt.
 - **Vorschau neben der Liste:** Klick auf Rechnung, Angebot oder Beleg zeigt ihn rechts daneben. Bei Kontakten und Artikeln
   stehen dort Übersicht und Grunddaten, die du gleich ändern kannst.
+- **Mehrere auf einmal:** In allen Listen kreuzt du Zeilen an und löschst Entwürfe, erfasst Zahlungen, lädst die Dateien als
+  ZIP, archivierst oder vergibst Tags gemeinsam.
+- **Benachrichtigungen:** Nimmt ein Kunde ein Angebot an, meldet eine Zahlung oder stellt eine Anfrage, steht das auf dem
+  Dashboard, bis du es abhakst.
+- **Kontakte mit allem, was dazugehört:** mehrere Ansprechpartner mit eigener E-Mail, abweichende Lieferadresse, Bankkonto,
+  Tags und vereinbarte Konditionen. Rabatt, Zahlungsziel und Skonto stehen in neuen Rechnungen dann schon drin.
 - **E-Rechnung, amtlich geprüft:** jede Rechnung als ZUGFeRD-PDF (EN 16931), für Behörden als XRechnung. Vor dem Festschreiben
   prüft steuy sie gegen dieselben Regeln wie das KoSIT-Prüftool. Eine fehlerhafte E-Rechnung wird gar nicht erst festgeschrieben.
 - **Kundenportal:** Jede Mail enthält einen persönlichen Link. Dein Kunde sieht dort den Stand, lädt PDF und E-Rechnung,
@@ -71,8 +77,8 @@ GitHub, ob es eine neue Version gibt (abschaltbar unter *Einstellungen → Updat
   Vorschau beim Bearbeiten.
 - **Zahlungen und Mahnwesen:** Zahlungseingänge und Teilzahlungen, Skonto, PayPal-Gebühren, offene Posten, Erinnerung und Mahnstufen
   von Hand oder automatisch. Überfällige Rechnungen sind rot markiert und haben einen eigenen Filter.
-- **Wiederkehrende Rechnungen** für Abos und Dauerkunden, monatlich bis jährlich, mit Platzhaltern wie `{monat}`, auf Wunsch
-  automatisch festgeschrieben und verschickt.
+- **Wiederkehrende Rechnungen** für Abos und Dauerkunden, monatlich bis jährlich, mit Zeitraum in den
+  Positionen, der von selbst weiterrückt, und Vorschau, auf Wunsch automatisch festgeschrieben und verschickt.
 - **KI, wenn du willst:** Mit eigenem API-Schlüssel füllt Claude neue Belege vollständig aus, eine Chat-Hilfe beantwortet Fragen zu steuy
   und Steuern. Ohne Schlüssel ist sie aus und nichts verlässt deinen Server.
 - **Belege ohne Zettelwirtschaft:** hochladen, fotografieren oder direkt vom Netzwerkscanner (z. B. Brother ADS-1800W).

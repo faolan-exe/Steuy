@@ -7,6 +7,7 @@ from app.models import Kontakt, Rechnung
 from app.services.kontakte import (
     aendere_grunddaten,
     aendere_kontakt,
+    alle_tags,
     gleichnamige_kontakte,
     lege_kontakt_an,
     letzte_belege,
@@ -16,7 +17,7 @@ from app.services.kontakte import (
     uebersicht,
 )
 from app.services.rechte import darf
-from app.web.formulare import KontaktFormular, KontaktSchnellFormular
+from app.web.formulare import KontaktFormular, KontaktSchnellFormular, KundeFensterFormular
 from app.web.rechte import braucht_recht
 
 bp = Blueprint("kontakte", __name__, url_prefix="/kontakte")
@@ -41,10 +42,18 @@ def liste():
     filter = filter if filter in FILTER else "alle"
     suche = request.args.get("q", "")
     archiv = request.args.get("archiv") == "1"
-    kontakte = suche_kontakte(suche, filter, archiv)
+    tag = request.args.get("tag", "")
+    kontakte = suche_kontakte(suche, filter, archiv, tag)
     vorlage = "kontakte_zeilen.html" if request.headers.get("HX-Request") else "kontakte.html"
     return render_template(
-        vorlage, kontakte=kontakte, filter=filter, filter_namen=FILTER, suche=suche, archiv=archiv
+        vorlage,
+        kontakte=kontakte,
+        filter=filter,
+        filter_namen=FILTER,
+        suche=suche,
+        archiv=archiv,
+        tag=tag,
+        tags=alle_tags(),
     )
 
 
@@ -58,21 +67,36 @@ def _entwurf_ohne_kontakt(rechnung_id: str | None) -> Rechnung | None:
     return rechnung
 
 
-def _aus_rechnung(rechnung: Rechnung) -> dict:
-    name = (rechnung.empfaenger_name or "").strip()
+def _empfaenger(rechnung: Rechnung) -> dict:
+    felder = ("name", "zusatz", "strasse", "plz", "ort", "land")
+    return {f"empfaenger_{feld}": getattr(rechnung, f"empfaenger_{feld}") for feld in felder}
+
+
+def _aus_empfaenger(empfaenger: dict) -> dict:
+    """Vorschlag für einen neuen Kontakt aus der eingetippten Anschrift eines Belegs."""
+    name = (empfaenger.get("empfaenger_name") or "").strip()
     woerter = name.split()
+    # „Herr“ oder „Frau“ davor: eine Person. Sonst Firma, umstellen lässt es sich mit einem Klick.
+    anrede = woerter.pop(0) if len(woerter) > 1 and woerter[0] in ("Herr", "Frau") else ""
     return {
-        "art": "firma",
+        "art": "person" if anrede else "firma",
         "firmenname": name,
+        "anrede": anrede,
         "vorname": " ".join(woerter[:-1]),
         "nachname": woerter[-1] if woerter else "",
         "typ": "kunde",
-        "adresszusatz": rechnung.empfaenger_zusatz,
-        "strasse": rechnung.empfaenger_strasse,
-        "plz": rechnung.empfaenger_plz,
-        "ort": rechnung.empfaenger_ort,
-        "land": rechnung.empfaenger_land or "Deutschland",
+        "adresszusatz": empfaenger.get("empfaenger_zusatz"),
+        "strasse": empfaenger.get("empfaenger_strasse"),
+        "plz": empfaenger.get("empfaenger_plz"),
+        "ort": empfaenger.get("empfaenger_ort"),
+        "land": empfaenger.get("empfaenger_land") or "Deutschland",
     }
+
+
+def _formularname(formular: KontaktFormular) -> str:
+    if formular.art.data == "firma":
+        return (formular.firmenname.data or "").strip()
+    return f"{formular.vorname.data or ''} {formular.nachname.data or ''}".strip()
 
 
 @bp.route("/neu", methods=["GET", "POST"])
@@ -81,17 +105,13 @@ def neu():
     fuer = _entwurf_ohne_kontakt(request.values.get("fuer"))
     if fuer is not None and not darf(current_user, Recht.ENTWUERFE):
         abort(403)  # den Kontakt in einen Entwurf eintragen heißt: den Entwurf ändern
-    vorbelegt = _aus_rechnung(fuer) if fuer and request.method == "GET" else None
+    vorbelegt = _aus_empfaenger(_empfaenger(fuer)) if fuer and request.method == "GET" else None
     formular = KontaktFormular(data=vorbelegt) if vorbelegt else KontaktFormular()
     doppelte = []
     if formular.validate_on_submit():
-        if formular.art.data == "firma":
-            name = formular.firmenname.data
-        else:
-            name = f"{formular.vorname.data or ''} {formular.nachname.data or ''}"
-        doppelte = gleichnamige_kontakte(name)
+        doppelte = gleichnamige_kontakte(_formularname(formular))
         if not doppelte or request.form.get("doppelt_ok"):
-            kontakt = lege_kontakt_an(formular.data, current_user.id)
+            kontakt = lege_kontakt_an(formular.daten, current_user.id)
             if fuer is not None:
                 fuer.kontakt_id = kontakt.id
                 db.session.commit()
@@ -100,7 +120,49 @@ def neu():
             flash(f"{kontakt.name} wurde angelegt.")
             return redirect(url_for("kontakte.detail", kontakt_id=kontakt.id))
     return render_template(
-        "kontakt_formular.html", formular=formular, kontakt=None, doppelte=doppelte, fuer=fuer
+        "kontakt_formular.html",
+        formular=formular,
+        kontakt=None,
+        doppelte=doppelte,
+        fuer=fuer,
+        tags=alle_tags(),
+    )
+
+
+@bp.post("/fenster")
+@braucht_recht(Recht.STAMMDATEN)
+def fenster():
+    """Fenster „Kunde anlegen“ im Beleg, vorbelegt mit der schon eingetippten Anschrift."""
+    empfaenger = request.form.to_dict()
+    wert = empfaenger.get("kontakt_id", "")
+    gewaehlt = db.session.get(Kontakt, int(wert)) if wert.isdecimal() else None
+    if gewaehlt and gewaehlt.briefname == (empfaenger.get("empfaenger_name") or "").strip():
+        empfaenger = {}  # das ist die Anschrift des gewählten Kunden, nicht die des neuen
+    formular = KundeFensterFormular(formdata=None, data=_aus_empfaenger(empfaenger))
+    return render_template(
+        "kunde_fenster.html", formular=formular, doppelte=[], angelegt=None, tags=alle_tags()
+    )
+
+
+@bp.post("/fenster/anlegen")
+@braucht_recht(Recht.STAMMDATEN)
+def fenster_anlegen():
+    formular = KundeFensterFormular()
+    doppelte, name, angelegt = [], "", None
+    if formular.validate_on_submit():
+        name = _formularname(formular)
+        # „Trotzdem anlegen“ gilt nur für den Namen, zu dem die Warnung stand
+        if request.form.get("doppelt_ok") != name:
+            doppelte = gleichnamige_kontakte(name)
+        if not doppelte:
+            angelegt = lege_kontakt_an({**formular.daten, "typ": "kunde"}, current_user.id)
+    return render_template(
+        "kunde_fenster.html",
+        formular=formular,
+        doppelte=doppelte,
+        name=name,
+        angelegt=angelegt,
+        tags=alle_tags(),
     )
 
 
@@ -161,12 +223,14 @@ def schnell(kontakt_id: int):
 @braucht_recht(Recht.STAMMDATEN)
 def bearbeiten(kontakt_id: int):
     kontakt = _kontakt(kontakt_id)
-    formular = KontaktFormular(obj=kontakt, typ=typ_von(kontakt))
+    formular = KontaktFormular.fuer(kontakt, typ=typ_von(kontakt))
     if formular.validate_on_submit():
-        aenderungen = aendere_kontakt(kontakt, formular.data, current_user.id)
+        aenderungen = aendere_kontakt(kontakt, formular.daten, current_user.id)
         flash("Gespeichert." if aenderungen else "Keine Änderungen.")
         return redirect(url_for("kontakte.detail", kontakt_id=kontakt.id))
-    return render_template("kontakt_formular.html", formular=formular, kontakt=kontakt)
+    return render_template(
+        "kontakt_formular.html", formular=formular, kontakt=kontakt, tags=alle_tags()
+    )
 
 
 @bp.post("/<int:kontakt_id>/archivieren")

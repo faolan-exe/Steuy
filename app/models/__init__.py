@@ -4,12 +4,13 @@ from app.models.anlage import AfaVorgabe, Anlagegut, Nutzungsdauer
 from app.models.anmeldeversuch import Anmeldeversuch
 from app.models.artikel import Artikel
 from app.models.beleg import Beleg, Buchung, BuchungGebuehr, Kategorie
+from app.models.benachrichtigung import Benachrichtigung, BenachrichtigungGelesen
 from app.models.drucklayout import Drucklayout
 from app.models.euer import EuerSummen, EuerZeile, EuerZuordnung
 from app.models.gewerbe import Gewerbe
 from app.models.jahreszuordnung import Jahreszuordnung
 from app.models.kleinunternehmergrenze import Kleinunternehmergrenze
-from app.models.kontakt import Kontakt
+from app.models.kontakt import Ansprechpartner, Kontakt, Kontaktweg
 from app.models.kundenlink import Kundenlink
 from app.models.mahnung import Mahnstufe, Mahnung, Mahnvorlage
 from app.models.nutzer import Nutzer, Wiederherstellungscode
@@ -30,6 +31,8 @@ from app.models.wiederkehrend import WiederkehrendePosition, WiederkehrendeRechn
 from app.models.zahlung import Skonto, Zahlung
 
 __all__ = [
+    "Benachrichtigung",
+    "BenachrichtigungGelesen",
     "Kundenanfrage",
     "PortalCode",
     "PortalStand",
@@ -53,7 +56,9 @@ __all__ = [
     "Jahreszuordnung",
     "Kategorie",
     "Kleinunternehmergrenze",
+    "Ansprechpartner",
     "Kontakt",
+    "Kontaktweg",
     "Mahnstufe",
     "Mahnung",
     "Mahnvorlage",

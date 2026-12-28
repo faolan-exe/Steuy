@@ -325,6 +325,15 @@ def beleg_vorschau_spalte(beleg_id: int):
             "ziel": ziel,
             "ziel_name": "Prüfen und buchen" if pruefen else "Öffnen",
             "aktionen": [],
+            "entfernen": (
+                "beleg",
+                beleg.id,
+                "verwerfen",
+                "Verwerfen",
+                "Beleg verwerfen? Die Datei bleibt im Archiv erhalten.",
+            )
+            if pruefen and not beleg.verbucht
+            else None,
             **_dateiadressen(beleg),
             "angaben": [
                 ("Hochgeladen", datum(zeile.datum)),
@@ -356,6 +365,9 @@ def buchung_vorschau_spalte(buchung_id: int):
             "ziel": ziel,
             "ziel_name": "Bearbeiten" if bearbeiten else "Öffnen",
             "aktionen": [("Zahlung erfassen", ziel + "#zahlungen")] if zahlbar else [],
+            "entfernen": ("buchung", b.id, "loeschen", "Löschen", "Entwurf endgültig löschen?")
+            if bearbeiten
+            else None,
             **_dateiadressen(b.beleg),
             "angaben": [
                 ("Datum", datum(b.belegdatum)),

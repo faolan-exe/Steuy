@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import select
 
@@ -13,6 +13,7 @@ from app.models import Artikel, Kontakt, Rechnung, WiederkehrendeRechnung
 from app.services import mail, wiederkehrend
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.rechte import darf
+from app.web.download import kopfzeile
 from app.web.rechnungseditor import (
     Ansicht,
     lies_formular,
@@ -160,6 +161,31 @@ def bearbeiten(vorlage_id: int):
         flash("Gespeichert.")
         return redirect(url_for("wiederkehrend.liste"))
     return redirect(url_for("wiederkehrend.bearbeiten", vorlage_id=vorlage.id) + "#positionen")
+
+
+@bp.post("/<int:vorlage_id>/vorschau")
+@braucht_recht(Recht.ENTWUERFE)
+def vorschau(vorlage_id: int):
+    """PDF der nächsten Rechnung mit den Angaben aus dem Editor. Es wird nichts gespeichert."""
+    vorlage = _vorlage(vorlage_id)
+    eingabe = lies_formular(request.form)
+    fehler = dict(eingabe.fehler)
+    einstellungen = _einstellungen(request.form, fehler)
+    fehler.pop("versand", None)  # spielt für die Vorschau keine Rolle
+    try:
+        if not fehler:
+            inhalt = wiederkehrend.vorschau_pdf(
+                vorlage, eingabe.kopf, ohne_leere(eingabe.positionen), einstellungen
+            )
+    except wiederkehrend.VorlageUngueltig as problem:
+        fehler["einstellung"] = str(problem)
+    if fehler:
+        return render_template("wiederkehrend_vorschaufehler.html", fehler=fehler), 422
+    return Response(
+        inhalt,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": kopfzeile("Vorschau.pdf", False)},
+    )
 
 
 def _versand_erlaubt(vorlage: WiederkehrendeRechnung) -> None:

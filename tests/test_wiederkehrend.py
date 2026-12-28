@@ -7,7 +7,7 @@ from app.models import Protokoll, Rechnung, Versand, WiederkehrendeRechnung
 from app.services import wiederkehrend
 from app.services.wiederkehrend import Einstellungen, VorlageUngueltig
 from tests.conftest import ADMIN_PASSWORT, neuer_nutzer
-from tests.test_rechnungen import auftritt, bank, formular, kunde  # noqa: F401
+from tests.test_rechnungen import auftritt, bank, formular, kunde, pdf_text  # noqa: F401
 from tests.test_zahlungen import rechnung  # noqa: F401
 
 
@@ -402,3 +402,77 @@ def test_mitarbeiter_darf_entwurfsvorlagen_weiter_steuern(angemeldet, vorlage, s
     assert mitarbeiter.post(f"/wiederkehrend/{vorlage.id}/pausieren").status_code == 302
     assert mitarbeiter.post(f"/wiederkehrend/{vorlage.id}/fortsetzen").status_code == 302
     assert mitarbeiter.post("/wiederkehrend/lauf").status_code == 302
+
+
+# ---------- Zeitraum in den Positionen und Vorschau ----------
+
+
+def test_zeitraum_rueckt_mit_jeder_rechnung_weiter(angemeldet, vorlage, kunde, admin, session, app):  # noqa: F811
+    daten = vorlage_formular(
+        kunde,
+        naechste_am="2026-12-14",
+        **{"pos-0-beschreibung": "Domain\n1 Monat im Voraus {zeitraum}"},
+    )
+    assert angemeldet.post(f"/wiederkehrend/{vorlage.id}", data=daten).status_code == 302
+    with app.app_context():
+        wiederkehrend.fuehre_aus(admin.id, heute=date(2027, 1, 14))
+    texte = [r.positionen[0].beschreibung for r in rechnungen_zu(session, vorlage)]
+    assert texte == [
+        "Domain\n1 Monat im Voraus 14.12.2026 bis 13.01.2027",
+        "Domain\n1 Monat im Voraus 14.01.2027 bis 13.02.2027",
+    ]
+
+
+def test_vorschau_zeigt_die_naechste_rechnung_und_speichert_nichts(
+    angemeldet,
+    vorlage,
+    kunde,  # noqa: F811
+    session,  # noqa: F811
+):
+    def anzahl(modell):
+        return session.scalar(select(func.count()).select_from(modell))
+
+    vorher = anzahl(Protokoll)
+    daten = vorlage_formular(
+        kunde,
+        name="Noch nicht gespeichert",
+        naechste_am="2090-12-14",
+        **{"pos-0-beschreibung": "Voraus {zeitraum}", "pos-0-preis": "77,00"},
+    )
+    antwort = angemeldet.post(f"/wiederkehrend/{vorlage.id}/vorschau", data=daten)
+    assert antwort.status_code == 200 and antwort.mimetype == "application/pdf"
+    assert antwort.headers["Content-Disposition"].startswith("inline")
+    text = " ".join(pdf_text(antwort.data).split())
+    assert "Voraus 14.12.2090 bis 13.01.2091" in text and "77,00" in text
+    assert "Wartungsvertrag Dezember 2090" in text
+    session.expire_all()
+    assert vorlage.name == "Wartung" and vorlage.naechste_am == date(2026, 11, 1)
+    assert vorlage.summe_cent == 5000 and len(vorlage.positionen) == 1
+    assert anzahl(Rechnung) == 0 and anzahl(Protokoll) == vorher
+
+
+@pytest.mark.parametrize(
+    "aenderung",
+    [{"naechste_am": ""}, {"name": ""}, {"ende_am": "2020-01-01"}, {"pos-0-preis": "abc"}],
+)
+def test_vorschau_mit_fehlern_nennt_sie(angemeldet, vorlage, kunde, aenderung):  # noqa: F811
+    daten = vorlage_formular(kunde, **aenderung)
+    antwort = angemeldet.post(f"/wiederkehrend/{vorlage.id}/vorschau", data=daten)
+    assert antwort.status_code == 422
+    assert "Vorschau noch nicht möglich" in antwort.get_data(as_text=True)
+
+
+def test_vorschau_braucht_das_recht_fuer_entwuerfe(app, vorlage, kunde, session):  # noqa: F811
+    neuer_nutzer(session, "stb@x.example", "steuerberater")
+    client = app.test_client()
+    client.post("/anmelden", data={"email": "stb@x.example", "passwort": ADMIN_PASSWORT})
+    daten = vorlage_formular(kunde)
+    assert client.post(f"/wiederkehrend/{vorlage.id}/vorschau", data=daten).status_code == 403
+
+
+def test_editor_hat_knoepfe_fuer_zeitraum_und_vorschau(angemeldet, vorlage):
+    seite = angemeldet.get(f"/wiederkehrend/{vorlage.id}").get_data(as_text=True)
+    assert 'data-platzhalter="zeitraum"' in seite and ">Vorschau</button>" in seite
+    # Nur in Vorlagen, eine einzelne Rechnung ersetzt keine Platzhalter
+    entwurf = angemeldet.post("/rechnungen/neu", follow_redirects=True).get_data(as_text=True)
+    assert "data-platzhalter" not in entwurf

@@ -1,0 +1,14 @@
+{% extends "basis.html" %}
+{% from "gruppen_teile.html" import gruppenleiste with context %}
+{% block titel %}Benachrichtigungen – steuy{% endblock %}
+{% block inhalt %}
+<div class="seitenkopf"><h1>Benachrichtigungen</h1></div>
+<nav class="reiter" aria-label="Filter">
+  <a href="{{ url_for('benachrichtigungen.seite') }}"{% if ansicht == "neu" %} class="aktiv" aria-current="page"{% endif %}>Neu</a>
+  <a href="{{ url_for('benachrichtigungen.seite', ansicht='alle') }}"{% if ansicht == "alle" %} class="aktiv" aria-current="page"{% endif %}>Alle</a>
+</nav>
+<div>
+{% include "benachrichtigungen_teil.html" %}
+{{ gruppenleiste(["meldung"]) }}
+</div>
+{% endblock %}

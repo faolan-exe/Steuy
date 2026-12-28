@@ -1,7 +1,9 @@
+{% from "gruppen_teile.html" import kasten with context %}
 {% for k in kontakte %}
 <tr data-vorschau="{{ url_for('kontakte.vorschau_spalte', kontakt_id=k.id) }}">
+  {% if darf("stammdaten") %}<td class="kastenspalte">{{ kasten("kontakt", k.id, k.name, ["wiederherstellen" if k.archiviert else "archivieren", "tag"]) }}</td>{% endif %}
   <td class="nummer">{{ k.nummer }}</td>
-  <td><a class="zeilenlink" href="{{ url_for('kontakte.detail', kontakt_id=k.id) }}">{{ k.name }}</a></td>
+  <td><a class="zeilenlink" href="{{ url_for('kontakte.detail', kontakt_id=k.id) }}">{{ k.name }}</a>{% for t in k.tags %} <span class="tag klein">{{ t }}</span>{% endfor %}</td>
   <td>{{ k.strasse or "" }}</td>
   <td>{{ k.plz or "" }} {{ k.ort or "" }}</td>
   <td>
@@ -10,5 +12,5 @@
   </td>
 </tr>
 {% else %}
-<tr><td colspan="5" class="leer">{{ "Keine Treffer." if suche else "Noch keine Kontakte." }}</td></tr>
+<tr><td colspan="6" class="leer">{{ "Keine Treffer." if suche or tag else "Noch keine Kontakte." }}</td></tr>
 {% endfor %}

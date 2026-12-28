@@ -15,7 +15,18 @@
 </div>
 {%- endmacro %}
 
-{% macro _zeile(i, p, nummer, artikelliste, fehler) -%}
+{# Zeitraum in Vorlagen: Der Text rückt mit jeder Rechnung weiter (platzhalter.js) #}
+{% macro platzhalterleiste() -%}
+<div class="platzhalter" data-platzhalterleiste hidden>
+  <span>Einfügen:</span>
+  {% for schluessel, name in (("zeitraum", "Zeitraum"), ("monat", "Monat"), ("quartal", "Quartal"), ("jahr", "Jahr")) %}
+  <button type="button" data-platzhalter="{{ schluessel }}" title="Fügt {{ '{' ~ schluessel ~ '}' }} ein. Auf jeder Rechnung steht dort der passende Wert.">{{ name }} <span data-wert></span></button>
+  {% endfor %}
+  <p class="hinweis" data-ergebnis hidden></p>
+</div>
+{%- endmacro %}
+
+{% macro _zeile(i, p, nummer, artikelliste, fehler, platzhalter=False) -%}
 {% set pre = "pos-" ~ i ~ "-" %}
 {% if p.typ == "text" %}
 <div class="position freitext" data-position>
@@ -25,6 +36,7 @@
   <div class="feldgruppe">
     <input class="feld" name="{{ pre }}bezeichnung" id="{{ pre }}bezeichnung" value="{{ p.bezeichnung }}" placeholder=" " autocomplete="off">
     <label class="feldlabel" for="{{ pre }}bezeichnung">Freitext / Zwischenüberschrift</label>
+    {% if platzhalter %}{{ platzhalterleiste() }}{% endif %}
   </div>
   <button class="symbolknopf" type="submit" name="aktion" value="entfernen-{{ i }}" data-entfernen title="Position entfernen" aria-label="Position entfernen">✕</button>
 </div>
@@ -46,6 +58,7 @@
     <div class="feldgruppe besch">
       <textarea class="feld" name="{{ pre }}beschreibung" id="{{ pre }}beschreibung" placeholder=" " rows="1">{{ p.beschreibung or "" }}</textarea>
       <label class="feldlabel" for="{{ pre }}beschreibung">Beschreibung (optional)</label>
+      {% if platzhalter %}{{ platzhalterleiste() }}{% endif %}
     </div>
   </div>
   <button class="symbolknopf" type="submit" name="aktion" value="entfernen-{{ i }}" data-entfernen title="Position entfernen" aria-label="Position entfernen">✕</button>
@@ -53,17 +66,17 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro positionsbereich(positionen, artikelliste, fehler) -%}
+{% macro positionsbereich(positionen, artikelliste, fehler, platzhalter=False) -%}
 <div data-positionen>
   {% set ns = namespace(nr=0) %}
   {% for p in positionen %}
   {% if p.typ != "text" %}{% set ns.nr = ns.nr + 1 %}{% endif %}
-  {{ _zeile(loop.index0, p, ns.nr, artikelliste, fehler) }}
+  {{ _zeile(loop.index0, p, ns.nr, artikelliste, fehler, platzhalter) }}
   {% endfor %}
 </div>
 {% set leer = {"typ": "artikel", "artikel_id": None, "bezeichnung": "", "beschreibung": None, "menge": "1", "einheit": None, "preis": "0,00", "rabatt": None, "betrag_cent": 0} %}
-<template id="vorlage-artikel">{{ _zeile("__I__", leer, "", artikelliste, {}) }}</template>
-<template id="vorlage-text">{{ _zeile("__I__", dict(leer, typ="text"), "", artikelliste, {}) }}</template>
+<template id="vorlage-artikel">{{ _zeile("__I__", leer, "", artikelliste, {}, platzhalter) }}</template>
+<template id="vorlage-text">{{ _zeile("__I__", dict(leer, typ="text"), "", artikelliste, {}, platzhalter) }}</template>
 
 {% if artikelliste %}
 <datalist id="artikelvorschlaege">

@@ -37,7 +37,7 @@ Beides ist wie die Rechnung selbst unveränderlich abgelegt.
 
 ## XRechnung für Behörden
 
-Trägst du beim Kunden eine **Leitweg-ID** ein (Kontakt bearbeiten), kennzeichnet steuy die Rechnung als XRechnung und trägt die Leitweg-ID als Käuferreferenz ein. Die Daten sind dann in der Rechnung selbst. Viele Behörden verlangen die XRechnung als reine XML-Datei: Lade sie über „E-Rechnung (XML)“ herunter und reiche sie über das Portal der Behörde ein.
+Trägst du beim Kunden eine **Leitweg-ID** ein (Kontakt bearbeiten), kennzeichnet steuy die Rechnung als XRechnung und trägt die Leitweg-ID als Käuferreferenz ein. Eine **GLN** beim Kunden steht ebenfalls in der E-Rechnung. Die Daten sind dann in der Rechnung selbst. Viele Behörden verlangen die XRechnung als reine XML-Datei: Lade sie über „E-Rechnung (XML)“ herunter und reiche sie über das Portal der Behörde ein.
 
 ## Prüfen und Grenzen
 

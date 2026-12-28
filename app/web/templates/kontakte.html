@@ -1,14 +1,20 @@
 {% extends "basis.html" %}
 {% from "formular.html" import listenkopf with context %}
+{% from "gruppen_teile.html" import gruppenleiste, kopfkasten with context %}
 {% block titel %}Kontakte – steuy{% endblock %}
 {% block inhalt_klasse %}listenseite{% endblock %}
 {% block inhalt %}
-{% call listenkopf("Kontakte" ~ (" (Archiv)" if archiv else ""), "kontakte.liste", filter, filter_namen, suche, archiv, "Neuen Kontakt anlegen", "Nach Name, Nummer, Ort oder E-Mail suchen", "Klick auf einen Kontakt zeigt hier die Übersicht und die Grunddaten zum Ändern.") %}
+{% call listenkopf("Kontakte" ~ (" (Archiv)" if archiv else ""), "kontakte.liste", filter, filter_namen, suche, archiv, "Neuen Kontakt anlegen", "Name, Ansprechpartner, Ort, Nummer …", "Klick auf einen Kontakt zeigt hier die Übersicht und die Grunddaten zum Ändern.", tag=tag) %}
+{% if tags %}
+<nav class="tagwahl tagfilter" aria-label="Nach Tag filtern">
+  {% for t in tags %}<a class="tag{% if t == tag %} aktiv{% endif %}" href="{{ url_for('kontakte.liste', filter=filter, q=suche or None, archiv='1' if archiv else None, tag=None if t == tag else t) }}"{% if t == tag %} aria-current="true"{% endif %}>{{ t }}</a>{% endfor %}
+</nav>
+{% endif %}
 <section class="karte">
   <div class="tabellenrahmen">
     <table class="tabelle klickbar">
       <thead>
-        <tr><th>Nr.</th><th>Name</th><th>Straße</th><th>Ort</th><th>Typ</th></tr>
+        <tr>{% if darf("stammdaten") %}{{ kopfkasten() }}{% endif %}<th>Nr.</th><th>Name</th><th>Straße</th><th>Ort</th><th>Typ</th></tr>
       </thead>
       <tbody id="zeilen">
         {% include "kontakte_zeilen.html" %}
@@ -16,6 +22,7 @@
     </table>
   </div>
 </section>
+{% if darf("stammdaten") %}{{ gruppenleiste(["kontakt"]) }}{% endif %}
 {% if darf("stammdaten") and not archiv %}<p class="hinweis">Umstieg von einem anderen Programm? <a href="{{ url_for('importieren.start', art='kontakte') }}">Kontakte aus einer CSV-Datei importieren</a></p>{% endif %}
 {% endcall %}
 {% endblock %}

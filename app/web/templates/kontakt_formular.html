@@ -1,5 +1,6 @@
 {% extends "basis.html" %}
 {% from "formular.html" import feld, auswahl, haken %}
+{% from "kontakt_teile.html" import kontaktteile %}
 {% block titel %}{{ "Kontakt bearbeiten" if kontakt else "Neuer Kontakt" }} – steuy{% endblock %}
 {% block inhalt_klasse %}schmal{% endblock %}
 {% block inhalt %}
@@ -29,7 +30,9 @@
         <div class="schmal nur-person">{{ feld(formular.anrede) }}</div>
         <div class="schmal nur-person">{{ feld(formular.vorname) }}</div>
         <div class="schmal nur-person">{{ feld(formular.nachname) }}</div>
-        {{ feld(formular.typ, hinweis="Kunden bekommen eine Kundennummer ab 10000, Lieferanten eine Lieferantennummer ab 70000.") }}
+        {{ feld(formular.typ, hinweis="Ohne Eingabe vergibt steuy die Nummern: Kunden ab 10000, Lieferanten ab 70000.") }}
+        <div class="nur-kunde">{{ feld(formular.kundennummer) }}</div>
+        <div class="nur-lieferant">{{ feld(formular.lieferantennummer) }}{{ feld(formular.kundennummer_extern) }}</div>
       </div>
     </div>
   </section>
@@ -48,14 +51,9 @@
     </div>
   </section>
   <section class="karte abstand-oben">
-    <div class="karte-kopf"><h2>Steuerangaben und Notiz</h2></div>
+    <div class="karte-kopf"><h2>Weitere Angaben</h2></div>
     <div class="karte-inhalt">
-      <div class="feldraster">
-        {{ feld(formular.steuernummer) }}
-        {{ feld(formular.ust_idnr) }}
-        {{ feld(formular.leitweg_id, hinweis="Nur für Rechnungen an Behörden. Damit entsteht eine XRechnung.") }}
-        {{ feld(formular.notiz, klasse="ganz") }}
-      </div>
+      {{ kontaktteile(formular, tags) }}
       {{ haken(formular.mahnsperre) }}
     </div>
   </section>

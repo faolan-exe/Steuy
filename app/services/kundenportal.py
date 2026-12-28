@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from app.extensions import db
 from app.models import Kundenlink, Mahnung, Rechnung
+from app.services import benachrichtigungen
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.geheimnis import entschluessele, verschluessele
 from app.services.protokoll import protokolliere
@@ -215,10 +216,20 @@ def pruefe_plz(link: Kundenlink, eingabe: str, ip: str = "unbekannt") -> bool:
                 objekt_id=link.rechnung_id,
                 details={"fehlversuche": link.fehlversuche},
             )
+            melde_linksperre(link)
     db.session.commit()
     if endgueltig:
         _melde_sperre(link)
     return richtig
+
+
+def melde_linksperre(link: Kundenlink) -> None:
+    benachrichtigungen.melde(
+        "link_gesperrt",
+        f"Kundenlink zu {link.rechnung.nummer} gesperrt (zu oft falsche Postleitzahl)",
+        kunde=link.rechnung.empfaenger_name,
+        objekt_id=link.rechnung_id,
+    )
 
 
 def _melde_sperre(link: Kundenlink) -> None:
@@ -355,6 +366,13 @@ def entscheide(
             "unterschrift": unterschrift_sha256,
             "pdf": angebot.pdf_sha256,
         },
+    )
+    benachrichtigungen.melde(
+        f"angebot_{angebot.status}",
+        f"Angebot {angebot.nummer} {angebot.status}",
+        kunde=angebot.empfaenger_name or link.entschieden_von,
+        nachricht=link.kommentar,
+        objekt_id=angebot.id,
     )
     db.session.commit()
     _benachrichtige(angebot, link)

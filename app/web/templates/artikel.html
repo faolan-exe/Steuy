@@ -1,5 +1,6 @@
 {% extends "basis.html" %}
 {% from "formular.html" import listenkopf with context %}
+{% from "gruppen_teile.html" import gruppenleiste, kopfkasten with context %}
 {% block titel %}Artikel – steuy{% endblock %}
 {% block inhalt_klasse %}listenseite{% endblock %}
 {% block inhalt %}
@@ -8,7 +9,7 @@
   <div class="tabellenrahmen">
     <table class="tabelle klickbar">
       <thead>
-        <tr><th>Bezeichnung</th><th>Beschreibung</th><th>Einheit</th><th class="rechts">Preis</th></tr>
+        <tr>{% if darf("stammdaten") %}{{ kopfkasten() }}{% endif %}<th>Bezeichnung</th><th>Beschreibung</th><th>Einheit</th><th class="rechts">Preis</th></tr>
       </thead>
       <tbody id="zeilen">
         {% include "artikel_zeilen.html" %}
@@ -16,6 +17,7 @@
     </table>
   </div>
 </section>
+{% if darf("stammdaten") %}{{ gruppenleiste(["artikel"]) }}{% endif %}
 <p class="hinweis">Als Kleinunternehmer nach § 19 UStG stellst du keine Umsatzsteuer in Rechnung. Der Preis ist der Endpreis.</p>
 {% if darf("stammdaten") and not archiv %}<p class="hinweis">Umstieg von einem anderen Programm? <a href="{{ url_for('importieren.start', art='artikel') }}">Artikel aus einer CSV-Datei importieren</a></p>{% endif %}
 {% endcall %}

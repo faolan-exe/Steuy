@@ -35,7 +35,7 @@ from app.models import (
     Rechnung,
     Zahlungsmeldung,
 )
-from app.services import kundenportal
+from app.services import benachrichtigungen, kundenportal
 from app.services.einrichtung import aktuelles_gewerbe
 from app.services.portalverbindung import PortalFehler, frist, ruf
 from app.services.protokoll import protokolliere
@@ -268,6 +268,9 @@ def _zaehle_flut() -> None:
         "Bitte das Portal prüfen und danach wieder einschalten."
     )
     protokolliere("kundenportal_angehalten", details={"grund": "flut"})
+    benachrichtigungen.melde(
+        "portal_angehalten", "Kundenportal angehalten: ungewöhnlich viele ungültige Meldungen"
+    )
     db.session.commit()
     _melde_inhaber(
         "Kundenportal angehalten",
@@ -574,6 +577,13 @@ def _zahlung_gemeldet(daten: dict, zeit) -> None:
         objekt_id=rechnung.id,
         details={"datum": datum.isoformat(), "hinweis": meldung.hinweis},
     )
+    benachrichtigungen.melde(
+        "zahlung_gemeldet",
+        f"Zahlung zu {rechnung.nummer} gemeldet",
+        kunde=rechnung.empfaenger_name,
+        nachricht=meldung.hinweis,
+        objekt_id=rechnung.id,
+    )
     db.session.commit()
     _melde_inhaber(
         f"Zahlung gemeldet zu {rechnung.nummer}",
@@ -608,6 +618,14 @@ def _anfrage(daten: dict, zeit) -> None:
     )
     db.session.add(anfrage)
     protokolliere("kundenanfrage", objekt_typ="kontakt", objekt_id=kontakt.id)
+    db.session.flush()
+    benachrichtigungen.melde(
+        "anfrage",
+        "Neue Anfrage",
+        kunde=kontakt.name,
+        nachricht=anfrage.betreff or text,
+        objekt_id=anfrage.id,
+    )
     db.session.commit()
     _melde_inhaber(
         f"Anfrage von {kontakt.name}",
@@ -749,6 +767,9 @@ def _konto_bestaetigen(daten: dict, _zeit_) -> None:
         db.session.execute(delete(PortalCode).where(PortalCode.kontakt_id == kontakt.id))
         kontakt.portal_konto_seit = jetzt
         protokolliere("kundenkonto_angelegt", objekt_typ="kontakt", objekt_id=kontakt.id)
+        benachrichtigungen.melde(
+            "konto_angelegt", "Neues Kundenkonto", kunde=kontakt.name, objekt_id=kontakt.id
+        )
         db.session.commit()
         _melde_inhaber(
             f"Neues Kundenkonto: {kontakt.name}",
@@ -782,6 +803,9 @@ def _konto_geloescht(daten: dict, _zeit_) -> None:
     _verlange(("kontoende", str(kontakt.id)))
     kontakt.portal_konto_seit = None
     protokolliere("kundenkonto_geloescht", objekt_typ="kontakt", objekt_id=kontakt.id)
+    benachrichtigungen.melde(
+        "konto_geloescht", "Kundenkonto gelöscht", kunde=kontakt.name, objekt_id=kontakt.id
+    )
     db.session.commit()
 
 
@@ -798,6 +822,7 @@ def _plz_gesperrt(daten: dict, _zeit_) -> None:
         objekt_id=link.rechnung_id,
         details={"ueber": "kundenportal"},
     )
+    kundenportal.melde_linksperre(link)
     db.session.commit()
     if im_rahmen("mail-inhaber"):
         kundenportal._melde_sperre(link)

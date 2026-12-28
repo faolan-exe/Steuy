@@ -19,6 +19,9 @@
         {{ feld(formular.betreff, klasse="ganz") }}
         {{ feld(formular.text, klasse="ganz") }}
       </div>
+      {% if adressen | length > 1 %}
+      <div class="tagwahl adresswahl"><span class="hinweis">Hinterlegte Adressen:</span>{% for adresse, name in adressen %}<button class="tag" type="button" data-adresse="{{ adresse }}">{{ name }} &lt;{{ adresse }}&gt;</button>{% endfor %}</div>
+      {% endif %}
       <p class="hinweis">{{ icon("beleg") }} Anhang: <a href="{{ url_for('rechnungen.mahnung_pdf', rechnung_id=r.id, mahnung_id=mahnung.id) if mahnung else url_for('rechnungen.pdf_anzeigen', rechnung_id=r.id) }}" target="_blank">{{ anhang }}</a> (das unveränderte PDF)</p>
     </div>
   </section>

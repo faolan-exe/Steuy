@@ -35,7 +35,8 @@ def _kaeufer(rechnung: Rechnung) -> Partei:
         plz=rechnung.empfaenger_plz,
         ort=rechnung.empfaenger_ort,
         land=rechnung.empfaenger_land or "Deutschland",
-        email=kontakt.email if kontakt else None,
+        email=kontakt.beleg_email if kontakt else None,
+        gln=kontakt.gln if kontakt else None,
     )
 
 

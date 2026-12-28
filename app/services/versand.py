@@ -54,7 +54,7 @@ def vorschlag(rechnung: Rechnung, mahnung: Mahnung | None = None) -> dict[str, s
         elif not rechnung.qr_ueberweisung:
             art = "rechnung_ohne_qr"
     betreff, text = vorlage(art, werte)
-    an = rechnung.kontakt.email if rechnung.kontakt and rechnung.kontakt.email else ""
+    an = (rechnung.kontakt.beleg_email if rechnung.kontakt else None) or ""
     return {"an": an, "betreff": betreff, "text": text}
 
 

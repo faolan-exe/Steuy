@@ -1,5 +1,6 @@
 {% extends "basis.html" %}
 {% from "liste_teile.html" import suchleiste, vorschauspalte %}
+{% from "gruppen_teile.html" import gruppenleiste with context %}
 {% block titel %}{{ "Angebote" if angebote else "Rechnungen" }} – steuy{% endblock %}
 {% block inhalt_klasse %}listenseite{% endblock %}
 {% block inhalt %}
@@ -27,6 +28,7 @@
 <section class="karte" id="liste">
   {% include "rechnungen_tabelle.html" %}
 </section>
+{{ gruppenleiste(["rechnung"], dateien=True) }}
   </div>
   </div>
   {{ vorschauspalte() }}

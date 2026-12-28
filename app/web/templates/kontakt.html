@@ -1,5 +1,5 @@
 {% extends "basis.html" %}
-{% from "teile.html" import rechnungsstatus %}
+{% from "teile.html" import bankangaben, rechnungsstatus %}
 {% from "icons.html" import icon %}
 {% block titel %}{{ kontakt.name }} – steuy{% endblock %}
 {% block inhalt %}
@@ -21,6 +21,8 @@
     <dl class="angaben">
       {% if kontakt.kundennummer %}<dt>Kunden-Nr.</dt><dd>{{ kontakt.kundennummer }}{% if not kontakt.ist_kunde %} (kein Kunde mehr){% endif %}</dd>{% endif %}
       {% if kontakt.lieferantennummer %}<dt>Lieferanten-Nr.</dt><dd>{{ kontakt.lieferantennummer }}{% if not kontakt.ist_lieferant %} (kein Lieferant mehr){% endif %}</dd>{% endif %}
+      {% if kontakt.kundennummer_extern %}<dt>Deine Kundennummer dort</dt><dd>{{ kontakt.kundennummer_extern }}</dd>{% endif %}
+      {% if kontakt.tags %}<dt>Tags</dt><dd class="tagwahl">{% for tag in kontakt.tags %}<a class="tag" href="{{ url_for('kontakte.liste', tag=tag) }}">{{ tag }}</a>{% endfor %}</dd>{% endif %}
       {% if kontakt.anrede %}<dt>Anrede</dt><dd>{{ kontakt.anrede }}</dd>{% endif %}
       <dt>Rechnungsadresse</dt>
       <dd>
@@ -28,11 +30,25 @@
         {{ kontakt.strasse or "–" }}<br>
         {{ kontakt.plz or "" }} {{ kontakt.ort or "" }}{% if kontakt.land != "Deutschland" %}<br>{{ kontakt.land }}{% endif %}
       </dd>
+      {% if kontakt.liefer_land %}
+      <dt>Lieferadresse</dt>
+      <dd>
+        {% for teil in (kontakt.liefer_name, kontakt.liefer_zusatz, kontakt.liefer_strasse) if teil %}{{ teil }}<br>{% endfor %}
+        {{ kontakt.liefer_plz or "" }} {{ kontakt.liefer_ort or "" }}{% if kontakt.liefer_land != "Deutschland" %}<br>{{ kontakt.liefer_land }}{% endif %}
+      </dd>
+      {% endif %}
       {% if kontakt.email %}<dt>E-Mail</dt><dd><a href="mailto:{{ kontakt.email }}">{{ kontakt.email }}</a></dd>{% endif %}
       {% if kontakt.telefon %}<dt>Telefon</dt><dd>{{ kontakt.telefon }}</dd>{% endif %}
+      {% for w in kontakt.kontaktwege %}
+      <dt>{{ w.ARTEN[w.art] }}{% if w.bezeichnung %} ({{ w.bezeichnung }}){% endif %}</dt>
+      <dd>{% if w.art == "email" %}<a href="mailto:{{ w.wert }}">{{ w.wert }}</a>{% elif w.wert.lower().startswith(("https://", "http://")) %}<a href="{{ w.wert }}" target="_blank" rel="noopener noreferrer">{{ w.wert }}</a>{% else %}{{ w.wert }}{% endif %}</dd>
+      {% endfor %}
+      {% if kontakt.konditionen %}<dt>Konditionen</dt><dd>{{ kontakt.konditionen }}</dd>{% endif %}
+      {% if kontakt.iban or kontakt.bic or kontakt.kontoinhaber %}<dt>Bankkonto</dt><dd>{{ bankangaben(kontakt) }}</dd>{% endif %}
       {% if kontakt.steuernummer %}<dt>Steuernummer</dt><dd>{{ kontakt.steuernummer }}</dd>{% endif %}
       {% if kontakt.ust_idnr %}<dt>USt-IdNr.</dt><dd>{{ kontakt.ust_idnr }}</dd>{% endif %}
       {% if kontakt.leitweg_id %}<dt>Leitweg-ID</dt><dd>{{ kontakt.leitweg_id }}</dd>{% endif %}
+      {% if kontakt.gln %}<dt>GLN</dt><dd>{{ kontakt.gln }}</dd>{% endif %}
       {% if kontakt.mahnsperre %}<dt>Mahnsperre</dt><dd>Dieser Kontakt wird nicht gemahnt.</dd>{% endif %}
       {% if kontakt.notiz %}<dt>Notiz (intern)</dt><dd class="notiz">{{ kontakt.notiz }}</dd>{% endif %}
       {% if portal_getrennt and gewerbe.portal_konten and kontakt.ist_kunde %}
@@ -84,6 +100,28 @@
     </div>
   </section>
 </div>
+
+{% if kontakt.ansprechpartner %}
+<section class="karte abstand-oben">
+  <div class="karte-kopf"><h2>Ansprechpartner</h2></div>
+  <div class="tabellenrahmen">
+    <table class="tabelle">
+      <thead><tr><th>Name</th><th>Funktion</th><th>E-Mail</th><th>Telefon</th><th></th></tr></thead>
+      <tbody>
+        {% for a in kontakt.ansprechpartner %}
+        <tr>
+          <td>{{ a.name }}</td>
+          <td>{% if a.vorname or a.nachname %}{{ a.funktion or "" }}{% endif %}</td>
+          <td>{% if a.email %}<a href="mailto:{{ a.email }}">{{ a.email }}</a>{% endif %}</td>
+          <td>{% if a.telefon %}<a href="tel:{{ a.telefon | replace(' ', '') }}">{{ a.telefon }}</a>{% endif %}</td>
+          <td>{% if a.belege_per_mail %}<span class="status status-an">bekommt Belege</span>{% endif %} {% if a.auf_beleg %}<span class="status status-aus">steht auf Belegen</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
 
 {% macro belegtabelle(liste, titel, leertext, angebote=False) %}
 <section class="karte abstand-oben">

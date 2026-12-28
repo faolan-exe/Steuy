@@ -33,13 +33,16 @@
 
   document.addEventListener("submit", function (ereignis) {
     const formular = ereignis.target;
-    const frage = formular.dataset && formular.dataset.bestaetigen;
-    if (!frage || formular.dataset.bestaetigt === "ja") return;
+    // Die Frage steht am Formular oder am gedrückten Knopf (Gruppenaktionen)
+    const quelle = ereignis.submitter && ereignis.submitter.dataset.bestaetigen ? ereignis.submitter : formular;
+    const frage = quelle.dataset && quelle.dataset.bestaetigen;
+    if (!frage) return;
+    if (formular.dataset.bestaetigt === "ja") { delete formular.dataset.bestaetigt; return; }
     ereignis.preventDefault();
     if (!dialog) baueDialog();
     dialog.querySelector(".bestaetigung-text").textContent = frage;
     dialog.querySelector('[value="ja"]').textContent =
-      formular.dataset.bestaetigenKnopf || "Ja, fortfahren";
+      quelle.dataset.bestaetigenKnopf || "Ja, fortfahren";
     offen = { formular: formular, knopf: ereignis.submitter };
     dialog.returnValue = "";
     dialog.showModal();
@@ -99,8 +102,10 @@
       blase.className = "hilfeblase";
       blase.setAttribute("role", "tooltip");
       blase.id = "hilfeblase";
-      document.body.appendChild(blase);
     }
+    // Ein offenes Fenster liegt über der ganzen Seite, dann gehört die Blase hinein
+    const ebene = ziel.closest("dialog") || document.body;
+    if (blase.parentNode !== ebene) ebene.appendChild(blase);
     aktiv = ziel;
     blase.textContent = ziel.dataset.hilfe;
     blase.hidden = false;

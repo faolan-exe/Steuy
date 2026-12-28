@@ -273,6 +273,11 @@ BEGRIFFE = {
         "zusammen mit deinem übrigen Einkommen. Ab einer gewissen Höhe kann auch Gewerbesteuer "
         "anfallen."
     ),
+    "benachrichtigungen": (
+        "Was deine Kunden online getan haben, z. B. ein Angebot angenommen oder eine Zahlung "
+        "gemeldet. Ein Klick öffnet den Beleg. Gelesen gilt nur für dich, andere Nutzer haken "
+        "selbst ab. Nach einem Jahr verschwinden die Meldungen."
+    ),
     "zu_pruefen": (
         "Alles, was eine Entscheidung von dir braucht: offene und überfällige Rechnungen, "
         "Belege ohne Buchung, Gebühren, Angebote ohne Antwort. Ist die Liste leer, ist alles "
@@ -437,6 +442,30 @@ NACH_BEREICH = {
             "Senden automatisch vor."
         ),
         "telefon": "Nur für dich zum Nachschlagen. Erscheint nicht auf Rechnungen.",
+        "kundennummer_extern": (
+            "Unter welcher Nummer dich dieser Lieferant führt. Praktisch bei Rückfragen, steht auf "
+            "keinem Beleg."
+        ),
+        "rabatt": (
+            "Bekommt dieser Kunde immer Rabatt? steuy trägt ihn bei neuen Rechnungen und Angeboten "
+            "in jede Position ein."
+        ),
+        "zahlungsziel_tage": (
+            "Wie viele Tage dieser Kunde Zeit zum Bezahlen hat. Leer gilt dein Zahlungsziel aus "
+            "den Einstellungen, 0 heißt sofort fällig."
+        ),
+        "lieferbedingung": (
+            "Steht bei neuen Rechnungen und Angeboten in der Nachbemerkung, z. B. „Abholung“ oder "
+            "„frei Haus“."
+        ),
+        "gln": (
+            "Die Global Location Number, eine 13-stellige Nummer für Unternehmen. Nur nötig, wenn "
+            "dein Kunde sie verlangt. Sie steht dann in der E-Rechnung."
+        ),
+        "tag_liste": (
+            "Eigene Stichwörter zum Sortieren. In der Kontaktliste kannst du danach filtern und "
+            "suchen."
+        ),
         "steuernummer": (
             "Optional. Du brauchst sie nur, wenn dein Kunde sie ausdrücklich auf der Rechnung "
             "verlangt."

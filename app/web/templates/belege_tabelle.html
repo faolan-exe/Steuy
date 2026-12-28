@@ -1,13 +1,15 @@
+{% from "gruppen_teile.html" import buchungskasten, kasten, kopfkasten, rechnungskasten with context %}
 {% from "liste_teile.html" import spalte, buchungsstatus, leerzeile with context %}
 {% from "teile.html" import rechnungsstatus %}
 {% set ep = "belege.liste" %}
 <div class="tabellenrahmen">
   {% if filter in ("pruefen", "verworfen") %}
   <table class="tabelle klickbar">
-    <thead><tr><th>Datei</th>{{ spalte("Erkannt", "partner", ep, filter, ansicht) }}{{ spalte("Nummer", "nummer", ep, filter, ansicht) }}{{ spalte("Hochgeladen", "datum", ep, filter, ansicht) }}{{ spalte("Betrag", "betrag", ep, filter, ansicht, "rechts") }}</tr></thead>
+    <thead><tr>{{ kopfkasten() }}<th>Datei</th>{{ spalte("Erkannt", "partner", ep, filter, ansicht) }}{{ spalte("Nummer", "nummer", ep, filter, ansicht) }}{{ spalte("Hochgeladen", "datum", ep, filter, ansicht) }}{{ spalte("Betrag", "betrag", ep, filter, ansicht, "rechts") }}</tr></thead>
     <tbody>
       {% for z in zeilen %}
       <tr data-vorschau="{{ url_for('belege.beleg_vorschau_spalte', beleg_id=z.id) }}">
+        <td class="kastenspalte">{{ kasten("beleg", z.id, z.objekt.dateiname, ["dateien", "verwerfen" if not z.objekt.verworfen and darf("belege")]) }}</td>
         <td><a class="zeilenlink" href="{{ url_for('belege.beleg', beleg_id=z.id) }}">{{ z.objekt.dateiname }}</a></td>
         <td>{{ z.partner or "–" }}{% if z.objekt.ki_status in ("wartet", "laeuft") %}<div class="hinweis">KI liest …</div>{% endif %}</td>
         <td>{{ z.nummer or "–" }}</td>
@@ -15,17 +17,18 @@
         <td class="rechts betrag">{{ z.betrag_cent | euro if z.betrag_cent else "–" }}</td>
       </tr>
       {% else %}
-      {{ leerzeile(5, ansicht, "Keine neuen Belege." if filter == "pruefen" else "Keine verworfenen Belege.") }}
+      {{ leerzeile(6, ansicht, "Keine neuen Belege." if filter == "pruefen" else "Keine verworfenen Belege.") }}
       {% endfor %}
     </tbody>
   </table>
   {% else %}
   <table class="tabelle klickbar">
-    <thead><tr>{{ spalte("Partner", "partner", ep, filter, ansicht) }}{{ spalte("Nummer", "nummer", ep, filter, ansicht) }}{{ spalte("Datum", "datum", ep, filter, ansicht) }}{{ spalte("Kategorie", "kategorie", ep, filter, ansicht) }}<th>Status</th>{{ spalte("Betrag", "betrag", ep, filter, ansicht, "rechts") }}</tr></thead>
+    <thead><tr>{{ kopfkasten() }}{{ spalte("Partner", "partner", ep, filter, ansicht) }}{{ spalte("Nummer", "nummer", ep, filter, ansicht) }}{{ spalte("Datum", "datum", ep, filter, ansicht) }}{{ spalte("Kategorie", "kategorie", ep, filter, ansicht) }}<th>Status</th>{{ spalte("Betrag", "betrag", ep, filter, ansicht, "rechts") }}</tr></thead>
     <tbody>
       {% for z in zeilen %}
       {% if z.typ == "rechnung" %}
       <tr data-vorschau="{{ url_for('rechnungen.vorschau_spalte', rechnung_id=z.id) }}">
+        {{ rechnungskasten(z.objekt) }}
         <td><a class="zeilenlink" href="{{ url_for('rechnungen.detail', rechnung_id=z.id) }}">{{ z.partner or "–" }}</a><div class="hinweis">{{ z.objekt.belegname }}</div></td>
         <td>{{ z.nummer or "–" }}</td>
         <td>{{ z.datum | datum }}</td>
@@ -35,6 +38,7 @@
       </tr>
       {% else %}
       <tr data-vorschau="{{ url_for('belege.buchung_vorschau_spalte', buchung_id=z.id) }}">
+        {{ buchungskasten(z.objekt) }}
         <td><a class="zeilenlink" href="{{ url_for('belege.buchung', buchung_id=z.id) }}">{{ z.partner or "–" }}</a><div class="hinweis">{{ "Einnahme" if z.objekt.art == "einnahme" else "Ausgabe" }}</div></td>
         <td>{{ z.nummer or "–" }}</td>
         <td>{{ z.datum | datum }}</td>
@@ -44,7 +48,7 @@
       </tr>
       {% endif %}
       {% else %}
-      {{ leerzeile(6, ansicht, "Keine Buchungen.") }}
+      {{ leerzeile(7, ansicht, "Keine Buchungen.") }}
       {% endfor %}
     </tbody>
   </table>

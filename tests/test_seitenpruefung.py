@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.models import (
     Artikel,
     Beleg,
+    Benachrichtigung,
     Buchung,
     Kontakt,
     Mahnung,
@@ -98,6 +99,7 @@ def _werte(session, schluessel) -> dict[str, list]:
         "kontakt_id": _ids(session, Kontakt),
         "nutzer_id": _ids(session, Nutzer),
         "vorlage_id": _ids(session, WiederkehrendeRechnung),
+        "meldung_id": _ids(session, Benachrichtigung),
         "schluessel": schluessel,
     }
 
